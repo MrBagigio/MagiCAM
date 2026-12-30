@@ -11,7 +11,7 @@ def test_stress_short_run_loses_nothing_and_memory_stays_bounded():
     r = run(duration_s=4.0, rate_hz=60.0, record=True, realtime=True)
     assert r.received + r.reordered + r.lost == r.sent or r.received >= r.sent - 2  # ultimo pacchetto in volo
     assert r.lost == 0 and r.reordered == 0
-    assert r.updates >= r.sent * 0.9
+    assert r.updates == r.received  # tutte, non «quasi tutte»: il numero non deve dipendere dal timer della macchina
     assert r.samples_recorded == r.updates
     assert r.mean_update_us < 500.0, r.mean_update_us
     # 4 s di take = ~240 campioni da ~300 byte: la crescita e' quasi tutta la take; sotto 2 MiB per costruzione

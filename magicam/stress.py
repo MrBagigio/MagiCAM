@@ -57,7 +57,8 @@ def run(
         session.calibrate(traj(0.0), Transform(pos=(0.0, 1.5, 0.0)))
         if record:
             recorder.start("stress")
-        # il "bridge": consuma l'ultima posa a ogni giro, come il tick di Maya
+        # il "bridge": a ogni giro consuma TUTTE le pose arrivate (`drain_recent`), come il tick di Maya. Con la sola
+        # `latest()` le pose arrivate nello stesso giro si perdevano, quante dipendeva dal timer della macchina.
         import threading
 
         sender = threading.Thread(
@@ -68,27 +69,29 @@ def run(
         )
         mem_start = tracemalloc.get_traced_memory()[0] / 1024.0
         costs: list[float] = []
-        applied_seq = -1
+        sent = round(rate_hz * duration_s)
         sender.start()
-        t_end = time.perf_counter() + duration_s + 1.0
-        while sender.is_alive() or time.perf_counter() < t_end:
-            latest = receiver.latest()
-            if latest is not None and latest[0].seq != applied_seq:
-                msg = latest[0]
-                applied_seq = msg.seq
+        t_sender_done: float | None = None
+        while True:
+            now = time.perf_counter()
+            if t_sender_done is None and not sender.is_alive():
+                t_sender_done = now
+            # `done` si decide PRIMA di svuotare la coda: l'ultimo giro prende anche le pose appena arrivate. Un
+            # secondo di attesa al massimo per i pacchetti ancora in volo.
+            done = t_sender_done is not None and (receiver.stats.received >= sent or now - t_sender_done > 1.0)
+            for msg in receiver.drain_recent():
                 t0 = time.perf_counter()
                 cam = session.update(msg)
                 recorder.add(msg, cam)
                 costs.append(time.perf_counter() - t0)
-            elif not sender.is_alive():
+            if done:
                 break
-            else:
-                time.sleep(tick_s)
+            time.sleep(tick_s)
         mem_end = tracemalloc.get_traced_memory()[0] / 1024.0
         st = receiver.stats
         return StressReport(
             duration_s=duration_s,
-            sent=round(rate_hz * duration_s),
+            sent=sent,
             received=st.received,
             lost=st.lost,
             reordered=st.reordered,
