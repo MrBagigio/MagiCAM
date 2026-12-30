@@ -127,6 +127,7 @@ class MayaCameraBridge:
         self.rec_plays_timeline = True  # R1: Rec fa partire la timeline (tempo reale, una volta) e lo Stop la ferma
         self.rec_from_range_start = True  # R1: ... dall'inizio del range di playback
         self.fault: str | None = None  # R3: perche' il ponte si e' fermato da solo (None = nessun guasto)
+        self.calibrate_refusal = ""  # perche' l'ultimo Calibrate non ha fatto niente: "no_pose", "tracking" o ""
         self.rejected_commands = 0  # comandi non validi arrivati al ponte: rifiutati senza fermare niente
         self.last_error: str | None = None  # ultimo errore di una take (salvataggio, bake): lo mostra il pannello
         self.unsaved_take: Take | None = None  # take ferma ma NON salvata (errore): si puo' riprovare
@@ -389,9 +390,17 @@ class MayaCameraBridge:
         """La posa ATTUALE del telefono si lega alla posa ATTUALE della camera di Maya."""
         latest = self.receiver.latest()
         if latest is None:
+            self.calibrate_refusal = "no_pose"
             log.warning("calibrate: no pose from the phone")
             return False
         msg, _ = latest
+        if not msg.tracking_ok:
+            # MISURATO prima della cura (test D): si calibrava su una posa con tracking LIMITED, cioe' su una
+            # posizione del telefono che ARKit stesso dichiara inaffidabile
+            self.calibrate_refusal = "tracking"
+            log.warning("calibrate: tracking is %s, not calibrating on it", msg.tracking_state.name)
+            return False
+        self.calibrate_refusal = ""
         self.session.calibrate(Transform(msg.pos, msg.quat), self.camera_world())
         return True
 

@@ -74,6 +74,7 @@ STAT_NAMES: tuple[tuple[str, str], ...] = (
 
 # --- messaggi ---
 MSG_NO_POSE = "No pose from the phone yet: press Start in the app and try again."
+MSG_BAD_TRACKING = "The phone's tracking is not stable right now: move it slowly until it recovers, then calibrate."
 DASH = "—"
 
 _TRACKING = {"NORMAL": "normal", "LIMITED": "limited", "NOT_AVAILABLE": "not available"}

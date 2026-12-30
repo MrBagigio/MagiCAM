@@ -384,7 +384,8 @@ class MagiCamPanel(QtWidgets.QDialog):  # type: ignore[misc]
 
     def _calibrate(self) -> None:
         if not self.bridge.calibrate():
-            QtWidgets.QMessageBox.warning(self, T.WINDOW_TITLE, T.MSG_NO_POSE)
+            bad_tracking = self.bridge.calibrate_refusal == "tracking"
+            QtWidgets.QMessageBox.warning(self, T.WINDOW_TITLE, T.MSG_BAD_TRACKING if bad_tracking else T.MSG_NO_POSE)
         self.refresh()
 
     def _recenter(self) -> None:
