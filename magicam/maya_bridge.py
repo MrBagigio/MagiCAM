@@ -289,7 +289,7 @@ class MayaCameraBridge:
                 self._fail(f"camera '{self.camera}' no longer exists: take saved without keys")
                 return
             if self.receiver.fault is not None:
-                # il thread di rete si e' fermato da solo: senza questo il pannello direbbe solo Â«connessione persaÂ»
+                # il thread di rete si e' fermato da solo: senza questo il pannello direbbe solo «connessione persa»
                 self._fail(f"network receiver stopped: {self.receiver.fault}", bake=True)
                 return
             self._drain_commands()

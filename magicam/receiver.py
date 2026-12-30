@@ -37,7 +37,7 @@ RECENT_MAXLEN = 1024  # pose accettate in attesa del tick (~17 s a 60 Hz): la ta
 GUESS_BURST = 5  # codici sbagliati che un indirizzo puo' mandare di fila prima del freno
 GUESS_REFILL_S = 2.0  # poi un tentativo ogni cosi' tanto (1 milione di codici: ~23 giorni per provarli tutti)
 GUESS_TABLE_MAX = 256  # indirizzi ricordati dal freno
-STREAM_RESET_S = 3.0  # un seq Â«vecchioÂ» dopo cosi' tanto silenzio e' un flusso nuovo (telefono riavviato)
+STREAM_RESET_S = 3.0  # un seq «vecchio» dopo cosi' tanto silenzio e' un flusso nuovo (telefono riavviato)
 
 
 @dataclass
@@ -296,7 +296,7 @@ class Receiver:
         active = self._active
         if active is not None and addr != active:
             # Un solo telefono muove la camera. MISURATO prima della cura (test E): due telefoni abbinati con seq
-            # vicini: il secondo scavalcava il primo (1 posa dal primo, 100 dal secondo, 99 del primo Â«reorderedÂ»).
+            # vicini: il secondo scavalcava il primo (1 posa dal primo, 100 dal secondo, 99 del primo «reordered»).
             # Stesso IP, porta nuova = la stessa app riaperta: subentra subito. Un altro IP subentra solo quando
             # il primo tace da PAIR_TTL_S.
             silent = st.last_recv_mono is None or now - st.last_recv_mono > PAIR_TTL_S
@@ -312,7 +312,7 @@ class Receiver:
             gap = (msg.seq - st.last_seq) & 0xFFFFFFFF
             if gap == 0 or gap > 0x7FFFFFFF:
                 # Seq indietro: un ritardatario o l'app ripartita da 0? MISURATO prima della cura (test A): dopo
-                # 600 pose, 60 pose nuove da seq 0 erano tutte Â«reorderedÂ» e la camera restava ferma per sempre.
+                # 600 pose, 60 pose nuove da seq 0 erano tutte «reordered» e la camera restava ferma per sempre.
                 # Il tempo del sensore e' il tempo dall'accensione del telefono: va avanti anche se l'app riparte,
                 # mentre un ritardatario ce l'ha piu' vecchio. Un telefono riavviato (tempo da capo) si riconosce
                 # dal silenzio che c'e' stato.
