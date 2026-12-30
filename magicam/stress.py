@@ -42,7 +42,9 @@ class StressReport:
         return self.mem_end_kib - self.mem_start_kib
 
 
-def run(duration_s: float, rate_hz: float = 60.0, record: bool = True, realtime: bool = True) -> StressReport:
+def run(
+    duration_s: float, rate_hz: float = 60.0, record: bool = True, realtime: bool = True, tick_s: float = 0.001
+) -> StressReport:
     tracemalloc.start()
     receiver = Receiver(port=0, host="127.0.0.1")
     receiver.start()
@@ -81,7 +83,7 @@ def run(duration_s: float, rate_hz: float = 60.0, record: bool = True, realtime:
             elif not sender.is_alive():
                 break
             else:
-                time.sleep(0.001)
+                time.sleep(tick_s)
         mem_end = tracemalloc.get_traced_memory()[0] / 1024.0
         st = receiver.stats
         return StressReport(
