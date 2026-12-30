@@ -94,10 +94,13 @@ If no poses arrive, check that the firewall allows incoming UDP on port 9000 and
 ## Known limits
 
 - The IP address is typed by hand unless `zeroconf` is installed in Maya's Python, which Maya does not ship.
-- The phone sets the focal length, and the panel has no control to change it yet.
+- The focal length is the one you set in Maya, unless you pick *Lens: from the phone* in the panel. The choice is
+  written and tested outside Maya; the control itself has not been tried in Maya yet.
 - There is no viewfinder on the phone: you watch the Maya viewport.
-- Losing about 3 seconds of packets drops the pairing for a moment.
-- Poses travel unencrypted. Use it on a network you trust.
+- Only one phone moves the camera at a time. A second one takes over after the first has been silent for 3 seconds.
+- Poses travel unencrypted, and the limit on wrong pairing codes is per IP address, so someone who forges addresses
+  on your network can get around it. Use it on a network you trust.
+- The app does not yet tell you when Maya refuses a *Calibrate* because tracking is poor; the Maya panel does.
 
 ## Try it without Maya or a phone
 

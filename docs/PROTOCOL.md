@@ -35,18 +35,20 @@ quaternione con norma fuori da [0.99, 1.01]. Non c'e' matrice: un quaternione no
 
 Le pose NON portano il token (62 byte restano 62). Il PC mostra un codice a 6 cifre; il telefono lo manda nel
 campo `token` di ogni comando e di un `ping` al secondo. Il PC «abbina» l'indirizzo (IP, porta) del mittente per
-`PAIR_TTL_S` = 3 s dall'ultimo comando col token giusto; le pose di un mittente non abbinato si scartano e si
+`PAIR_TTL_S` = 3 s dall'ultimo comando col token giusto o dall'ultima sua posa (finche' trasmette resta abbinato,
+anche se i PING si perdono); un codice nuovo sgancia tutti. Le pose di un mittente non abbinato si scartano e si
 contano (`unpaired`), un comando col token sbagliato si conta in `rejected`. Con il codice spento sul pannello
 (`expected_token = None`) chiunque sulla LAN muove la camera, come nel v1.
 
 **Regole del ricevitore (2026-12-30), provate in `tests/test_link_*.py`.**
 
-- *Un solo telefono attivo.* Muove la camera il mittente dell'ultima posa accettata. Lo stesso IP su una porta
-  nuova (l'app riaperta) subentra subito; un altro IP solo dopo `PAIR_TTL_S` di silenzio del primo. Le pose di un
-  secondo telefono intanto si contano in `other_sender`.
+- *Un solo telefono attivo.* Muove la camera il mittente dell'ultima posa accettata. Si subentra solo a un
+  telefono che tace: da `STALE_AFTER_S` = 0,5 s se e' lo stesso IP su una porta nuova (l'app riaperta), da
+  `PAIR_TTL_S` se e' un altro IP. Le pose di un secondo mittente intanto si contano in `other_sender`.
 - *Flusso che riparte.* Un `seq` indietro con `t_sensor` piu' avanti dell'ultimo accettato, o dopo
   `STREAM_RESET_S` = 3 s di silenzio, e' l'app ripartita (`restarts`), non un ritardatario: il conto riparte.
-  Un `seq` indietro con `t_sensor` piu' vecchio resta scartato (`reordered`).
+  Una posa con `t_sensor` piu' vecchio dell'ultimo accettato si scarta (`reordered`) qualunque sia il suo `seq`,
+  salvo dopo quel silenzio.
 - *Freno ai codici.* Dopo `GUESS_BURST` = 5 codici sbagliati di fila da un IP, un comando ogni
   `GUESS_REFILL_S` = 2 s; gli altri non si guardano (`throttled`). Il freno e' per IP: chi falsifica l'indirizzo
   sorgente lo aggira.

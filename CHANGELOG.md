@@ -3,6 +3,34 @@
 Una voce per commit che cambia comportamento, in testa: cosa, perche', cosa e' stato misurato, cosa resta aperto.
 «Misurato» vuol dire eseguito, con il numero in `docs/MISURE.md`; altrimenti la voce dice «scritto, non misurato».
 
+### v2 — Obiettivo da Maya, abbinamento che regge le raffiche, e i resti del collegamento — 2026-12-30
+
+**Cosa.** (R5) L'obiettivo lo decide Maya: tendina «Lens: from Maya / from the phone» nel pannello, predefinito
+Maya, conservata nelle preferenze di Maya (`optionVar magicam_lens_source`); con «da Maya» ne' il dal vivo ne' il
+bake toccano `focalLength`. (R6) Chi e' abbinato resta abbinato finche' trasmette, anche coi PING persi; scade
+dopo 3 s di silenzio vero o quando il codice cambia. (G) Dopo un riavvio dell'app, un ritardatario del flusso
+vecchio non passa piu'. (I) Si subentra solo a un telefono che tace: 0,5 s per lo stesso IP su una porta nuova,
+3 s per un altro IP. (J) Un Calibrate rifiutato arriva al telefono nel bit 4 dei flag delle stats, per 3 s.
+Un commit per punto; regole in `docs/PROTOCOL.md`, limiti nel README.
+
+**Misurato.** Prima della cura, sul codice di 09b45a4: R5 il ponte predefinito scriveva `camShape.focalLength`
+(28,12 mm) a ogni posa; R6 300 pose arrivate bene su 480 scartate come non abbinate dopo 3 s senza PING, e un
+codice nuovo non sganciava chi era abbinato; G il ritardatario accettato con 594 pose «perse»; I due porte dello
+stesso IP si scambiavano il posto 199 volte su 200 pose. J non c'era: nessun modo di dirlo al telefono. Dopo:
+15 test nuovi verdi coi loro contrasti (silenzio vero che fa scadere, chi non ha mai avuto il codice non si
+abbina trasmettendo, perdita vera ancora contata, focale scritta con «dal telefono»). pytest 270 verdi, ruff e
+mypy puliti, Python 3.10 in locale.
+
+**Non misurato.** Niente in Maya ne' col telefono vero. La tendina dell'obiettivo non e' mai stata aperta in Maya
+(il pannello qui si compila soltanto); la `optionVar` e' provata con un `maya.cmds` finto. La riga Swift del bit
+nuovo non e' compilata: la CI iOS e' in coda. Python 3.11 lo fa la CI.
+
+**Aperto.** L'app non mostra ancora il Calibrate rifiutato (decodifica il bit e basta): blocco 3. Il freno ai
+codici resta per IP: chi falsifica l'indirizzo lo aggira, scritto nei limiti del README. Con «da Maya» una take
+registrata non ha chiavi di focale anche se il telefono la mandava: i campioni grezzi la tengono, ricuocerla
+chiede di scegliere «dal telefono» prima del bake. Il banco `tests_maya/run_bench_bake.py` e' scritto per la
+focale dal telefono: va rifatto con la scelta esplicita.
+
 ### v2 — Il collegamento che moriva in silenzio: sei difetti dimostrati e curati — 2026-12-30
 
 **Cosa.** Sei sospetti nati dalla lettura del codice, ognuno prima dimostrato con un test rosso e poi curato, un
