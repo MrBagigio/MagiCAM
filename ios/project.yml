@@ -1,7 +1,7 @@
 # XcodeGen: `cd ios && xcodegen generate` produce MagiCAM.xcodeproj (non versionato). Niente pbxproj a mano.
 name: MagiCAM
 options:
-  bundleIdPrefix: com.setpointstudio
+  bundleIdPrefix: io.github.mrbagigio
   deploymentTarget:
     iOS: "15.0"
   createIntermediateGroups: true
@@ -44,7 +44,7 @@ targets:
         ITSAppUsesNonExemptEncryption: false
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.setpointstudio.magicam
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.mrbagigio.magicam
         GENERATE_INFOPLIST_FILE: false
         # build non firmata in CI; su Mac con team si rimette la firma automatica
         CODE_SIGN_STYLE: Manual

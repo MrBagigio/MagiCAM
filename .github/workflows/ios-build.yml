@@ -2,7 +2,7 @@ name: iOS (swift test, XcodeGen, build non firmata, .ipa)
 
 on:
   push:
-    branches: [v2, main]
+    branches: [v2, main, master]
     paths: ["ios/**", ".github/workflows/ios-build.yml"]
   pull_request:
     paths: ["ios/**"]

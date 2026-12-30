@@ -1,53 +1,123 @@
-# MagiCAM v2
+# MagiCAM
 
-Camera virtuale: l'iPhone (ARKit) manda la sua posa a Maya via UDP e Maya la applica a una camera, con calibrazione
-su un'ancora, scala del moto, freeze e (F3) registrazione delle take agli fps della scena.
+Use an iPhone as a virtual camera in Autodesk Maya. The app tracks the phone with ARKit and sends its position and
+rotation over the local network; a panel inside Maya applies them to a camera and records takes as keyframes.
 
-**Stato (2026-10-15): F0+F1 — lato Maya scritto e provato FUORI da Maya col simulatore; F2 — app iOS SCRITTA e
-NON COMPILATA (nessun Mac qui: la compila la CI su GitHub, ferma finche' l'account Actions e' bloccato). Niente
-eseguito in Maya ne' su iPhone.** Il POC di gennaio sta in `legacy/` ed e' superato: `docs/PIANO_DI_LAVORO.md` §2.
+**Status: alpha.** It works on the author's setup and has not been installed by anyone else yet. What has been measured,
+and what has not, is listed below. If you try it, an issue saying what happened is the most useful thing you can send.
 
-## Cosa fa oggi (provato)
+## What it does
 
-- `magicam.protocol`: datagramma binario di 62 byte, versionato, rifiuta tutto cio' che non torna (`docs/PROTOCOL.md`).
-- `magicam.math3d`: ancora + scala relativa, con le risposte note di `docs/CONVENZIONI.md` nei test.
-- `magicam.receiver`: ultima posa valida, persi/riordinati/rifiutati/latenza contati esatti contro il simulatore.
-- `magicam.filters`: One Euro su posizione e quaternione, dt dal sensore (non tarato: F1.9).
-- `magicam.session`: calibra, ricentra, freeze senza salto, scala senza salto, blocchi d'asse; tracking perso o buco
-  nel flusso (Wi-Fi) → camera ferma, poi riparte da dov'e' senza salto.
-- `magicam.receiver`: pairing col codice a 6 cifre (PING ogni secondo dal telefono); senza, le pose si contano e basta.
-- `magicam.discovery`: annuncio Bonjour `_magicam._udp` con `zeroconf` (`pip install -e ".[discovery]"`).
-- `magicam.stress`: `python -m magicam.stress --duration 600` (receiver → session → take, memoria e costo per posa).
-- `magicam.simulator`: telefono finto (`python -m magicam.simulator --traj circle`).
-- `magicam.takes`: take per timestamp del sensore, ricampionate agli fps della scena (600 campioni a 60 Hz → 240
-  chiavi a 24 fps, durata reale; il v1 ne faceva 600 = 25 s), JSON grezzo atomico accanto alla scena, cestino.
+- Moves a Maya camera live from the phone, relative to where you pressed *Calibrate*.
+- Freeze and release, recenter, height and dolly locks, motion scale from 0.1x to 10x, without jumps.
+- Records takes against the Maya timeline and writes each one on its own new camera, at the scene frame rate.
+- Holds the camera still when tracking or Wi-Fi drops, then resumes from there.
+- Pairs with a 6-digit code, so another phone on the same network cannot move your camera.
+- Includes a simulated phone, so the receiver can be tried without an iPhone or Maya.
 
-## Cosa e' scritto e NON provato
+## What has been tested
 
-- `magicam.maya_bridge` (timer sul main thread, `xform` + lente, cottura delle chiavi con filtro Euler) e
-  `magicam.ui.panel` (anche Rec/Stop take): aspettano Maya (F1.8-F1.10, F3.4).
-- La convenzione della lista di `xform -matrix`: dichiarata in `docs/CONVENZIONI.md`, da misurare (F1.1).
-- `ios/`: app SwiftUI (`MagiCAM/`) + pacchetto `Packages/MagiCAMCore` (protocollo, XCTest sugli stessi vettori di
-  Python), progetto generato da XcodeGen (`ios/project.yml`). Mai compilata: lo fa `.github/workflows/ios-build.yml`
-  (`swift test`, poi build non firmata → `.ipa` da installare con AltStore).
+| | Result |
+|---|---|
+| Real iPhone (iOS 26) to Maya 2026, home Wi-Fi, one short session, October 2026 build | camera follows at 30 Hz; 78 of 327 poses lost in one 10 s window, then 0 of 630 in 20 s |
+| Simulated phone to Maya 2026, 60 Hz for 60 s, same PC | 3600 of 3600 poses received |
+| Simulated phone to Maya camera, same PC, delay | median 8.7 ms, 95th percentile 16.4 ms |
+| Recording on the timeline, one camera per take | measured in Maya 2026 with the simulated phone |
+| Installer and English panel, every status and one take | measured in Maya 2026 with the simulated phone |
 
-## Provare senza Maya
+**Not tested yet:**
+
+- recording a take with a real phone;
+- the current build on a real phone: the session above used the October build, before the texts became English and
+  the app identifier changed;
+- phone-to-screen latency (the clocks of phone and PC cannot be compared yet);
+- how long the Wi-Fi loss bursts last;
+- Maya 2024 and 2025: the code is written for them, nobody has run it there;
+- macOS and Linux;
+- dragging the installer with an actual mouse (the test calls the Maya function that handles a dropped file);
+- the 60 fps video format, and the large status banner and REC button on a device.
+
+The full log, in Italian, is in [`docs/MISURE.md`](docs/MISURE.md).
+
+## Requirements
+
+- Autodesk Maya 2026 on Windows. Maya 2024 and 2025 are targeted (PySide2 and PySide6, Python 3.10 and 3.11) and untested.
+- An iPhone or iPad with ARKit and iOS 15 or later.
+- Phone and computer on the same local network.
+
+## Install
+
+Full instructions and troubleshooting: [`docs/INSTALL.md`](docs/INSTALL.md).
+
+### 1. Maya
+
+Download or clone this repository, then drag **`install_magicam.py`** from the folder into the Maya viewport.
+A MagiCAM button appears on a shelf (*Custom* if you have it), and a backup of the shelf file is kept.
+
+If dragging does nothing, run this once in the Script Editor (Python tab), with your own path:
+
+```python
+import sys
+sys.path.insert(0, r"C:\path\to\MagiCAM")
+
+from magicam.ui.shelf import install
+install("Custom")
+```
+
+### 2. iPhone
+
+The app is not on the App Store. The *iOS* workflow on GitHub Actions builds an **unsigned** `.ipa`, attached to each run
+as `MagiCAM-unsigned-ipa` (you need to be signed in to GitHub to download it).
+
+- **With a Mac:** run `xcodegen generate` in `ios/`, open the project in Xcode, set your team and signing, and run it.
+- **Without a Mac:** sign and install the `.ipa` with a sideloading tool. Sideloadly worked for the author; AltServer 1.8.0
+  on Windows did not. These are third-party tools that ask for an Apple ID: decide whether you trust them.
+
+With a free Apple ID the app stops opening after 7 days and has to be installed again.
+
+## Use
+
+1. Press the MagiCAM shelf button. Pick a camera without animation, or press *New*, then *Start*.
+2. In the app, type the computer's IP address, the port (9000) and the code shown on the panel, then start sending.
+3. Point the phone where you want the shot to start and press *Calibrate*.
+4. Press *Rec*. Maya plays the timeline once and the take ends with it.
+
+If no poses arrive, check that the firewall allows incoming UDP on port 9000 and that no VPN is active on either device.
+
+## Known limits
+
+- The IP address is typed by hand unless `zeroconf` is installed in Maya's Python, which Maya does not ship.
+- The phone sets the focal length, and the panel has no control to change it yet.
+- There is no viewfinder on the phone: you watch the Maya viewport.
+- Losing about 3 seconds of packets drops the pairing for a moment.
+- Poses travel unencrypted. Use it on a network you trust.
+
+## Try it without Maya or a phone
 
 ```bash
 pip install -e ".[dev]"
 pytest
-python -m magicam.simulator --host 127.0.0.1 --port 9000 --traj yaw20
+python -m magicam.simulator --host 127.0.0.1 --port 9000 --traj circle
 ```
 
-## In Maya (quando sara' misurato)
+## How it is organised
 
-```python
-import sys; sys.path.insert(0, r"C:\Users\alexg\Documents\MagiCAM")
-from magicam.ui.panel import show
-panel = show(camera="camera1", port=9000)
-```
+| Path | Content |
+|---|---|
+| `magicam/` | receiver, pose maths, filter, takes, Maya bridge and panel (Python, no required dependencies) |
+| `ios/` | SwiftUI app and `MagiCAMCore`, the protocol in plain Swift with its own tests |
+| `tests/`, `tests_maya/` | tests that run anywhere, and benches that run inside Maya |
+| `docs/` | [install](docs/INSTALL.md) in English; [protocol](docs/PROTOCOL.md), [conventions](docs/CONVENZIONI.md), measurements and work plan in Italian |
+| `legacy/` | the January 2026 prototype, kept for reference and not maintained |
 
-## Documenti
+Version 2 was written with Claude Code. The method is in the changelog: each entry says what was measured and what was not.
 
-`docs/PIANO_DI_LAVORO.md` (quadro, verdetto, To-Do con accettazione e prova) · `docs/PROTOCOL.md` ·
-`docs/CONVENZIONI.md` · `docs/MISURE.md` · `CHANGELOG.md`.
+## Contributing
+
+Issues and pull requests are welcome in English or Italian. Reports from other Maya versions, phones and networks help
+most. Before a pull request, run `ruff check .`, `ruff format --check .`, `mypy` and `pytest`.
+
+## License
+
+[MIT](LICENSE). Maya is a trademark of Autodesk; iPhone and ARKit are trademarks of Apple. This project is not affiliated
+with either company.

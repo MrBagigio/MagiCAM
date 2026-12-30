@@ -14,7 +14,7 @@ public final class UDPLink {
         case failed(String)
     }
 
-    private let queue = DispatchQueue(label: "com.setpointstudio.magicam.udp", qos: .userInteractive)
+    private let queue = DispatchQueue(label: "io.github.mrbagigio.magicam.udp", qos: .userInteractive)
     // `state` lo scrive la coda della connessione e lo legge chi spedisce (il delegate di ARKit): sotto lock,
     // e sotto lo STESSO lock il saluto a .ready e ogni send, cosi' nessuna posa entra in coda prima del saluto.
     private let lock = NSLock()

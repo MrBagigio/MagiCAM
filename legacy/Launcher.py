@@ -5,7 +5,7 @@ import tempfile
 import importlib
 from pathlib import Path
 
-sys.path.append(r"C:\Users\alexg\Documents\maya\scripts\MagiCAM\maya")
+sys.path.append(str(Path(__file__).resolve().parent / "maya"))
 import maya_receiver
 
 

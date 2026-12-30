@@ -3,6 +3,22 @@
 Una voce per commit che cambia comportamento, in testa: cosa, perche', cosa e' stato misurato, cosa resta aperto.
 «Misurato» vuol dire eseguito, con il numero in `docs/MISURE.md`; altrimenti la voce dice «scritto, non misurato».
 
+### v2 — Pronto da pubblicare: licenza MIT, README in inglese, nomi neutri — 2026-12-30
+
+**Cosa.** Licenza MIT (`LICENSE`, dichiarata anche in `pyproject.toml`). README riscritto in inglese: cosa fa, cosa e'
+misurato e cosa no, installazione per trascinamento con rimando a `docs/INSTALL.md`, limiti noti; quello di prima
+diceva ancora «mai compilata» e «niente eseguito in Maya». Identificativo dell'app da quello dello studio a
+`io.github.mrbagigio.magicam`. Via i percorsi personali da README, piano, `legacy/Launcher.py` e banco F1.1.
+La CI iOS parte anche sui push a `master`, che e' il ramo predefinito.
+
+**Misurato.** In locale: ruff e mypy puliti, pytest 234 verdi. Niente rifatto in Maya ne' sul telefono.
+
+**Non misurato.** La build iOS col nuovo identificativo (la fa la CI); l'app di oggi su un telefono vero: la prova
+col telefono del 16/10 e' sulla build di allora.
+
+**Aperto.** L'app col nuovo identificativo si installa ACCANTO a quella di prima, che va tolta a mano. Una take col
+telefono vero resta da provare. I percorsi vecchi restano nella cronologia git.
+
 ### v2 — Interfaccia in inglese, installazione in un passo, Maya 2024/2025 scritti e non provati — 2026-12-30
 
 **Cosa.** (1) **Inglese** in tutto cio' che l'utente legge: pannello Maya, messaggi d'errore e di log del pacchetto,

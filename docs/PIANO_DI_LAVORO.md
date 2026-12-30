@@ -155,7 +155,7 @@ inviati: la statistica «frames» e' un orologio. Un canale che mente e' peggio 
 compilato nel target insieme alla app SwiftUI; `Info.plist` su master pretende `armv7`; su feature dichiara
 `UILaunchScreen.UIColorName = LaunchScreenBackground` senza asset. Il rosso dell'ultimo build e' senza log.
 
-**C5 [L] Launcher.py.** Percorso cablato `C:\Users\alexg\Documents\maya\scripts\MagiCAM\maya` (non esiste su questa
+**C5 [L] Launcher.py.** Percorso cablato `%USERPROFILE%\Documents\maya\scripts\MagiCAM\maya` (non esiste su questa
 macchina), cancella `C:/temp/magicam_log.csv`, tutte le cartelle `magicam_stress_*` in %TEMP% e `tmp_extract`,
 `tmp_check_repack` relative alla cwd di Maya: un launcher che cancella e' una via di danno (regola 8: cio' che non si disfa
 e' dell'utente).
@@ -293,7 +293,7 @@ prova e' stata eseguita e il numero sta in `docs/MISURE.md` con data e sha; altr
 
 ### F0 — Repo e fondamenta (senza Maya, senza iPhone)
 
-- [x] F0.1 Clonare in cartella definitiva (proposta `C:\Users\alexg\Documents\MagiCAM`; decide l'utente).
+- [x] F0.1 Clonare in cartella definitiva (proposta `%USERPROFILE%\Documents\MagiCAM`; decide l'utente).
 - [x] F0.2 Tag `legacy-2026-01` su `1c3ad1b` (e `legacy-2026-01-master` su `master`); ramo `v2` da `1c3ad1b`, non da `master`: cosi' `legacy/` tiene i 32 commit del lavoro vero. Mai force. Push dell'utente o
       autorizzato da lui.
 - [x] F0.3 Spostare il codice vecchio in `legacy/` (non cancellare: regola 8), con un `legacy/README.md` che rimanda a
@@ -427,7 +427,7 @@ prova e' stata eseguita e il numero sta in `docs/MISURE.md` con data e sha; altr
 
 ## 9. Decisioni che restano all'utente
 
-1. Cartella della copia di lavoro (proposta `C:\Users\alexg\Documents\MagiCAM`).
+1. Cartella della copia di lavoro (proposta `%USERPROFILE%\Documents\MagiCAM`).
 2. Mac disponibile? (no → XcodeGen + Actions + AltStore; si' → anche firma e TestFlight).
 3. Versione/i di Maya da supportare (2024 = Py 3.10, 2025 = Py 3.11, 2026?).
 4. Priorita' fra: camera dal vivo (F1-F2) · take (F3) · drone (F5.1) · monitor di set (F5.2).

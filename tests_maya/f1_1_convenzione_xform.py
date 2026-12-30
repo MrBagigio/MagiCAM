@@ -12,11 +12,14 @@ Stampa un JSON con misurato e verdetto; non cambia niente di permanente (scena n
 
 import json
 import math
+import os
 import sys
+from pathlib import Path
 
 import maya.cmds as cmds
 
-REPO = r"C:\Users\alexg\Documents\MagiCAM"
+# eseguito come file si trova da solo; incollato nello Script Editor (niente __file__) legge MAGICAM_REPO
+REPO = str(Path(__file__).resolve().parents[1]) if "__file__" in globals() else os.environ["MAGICAM_REPO"]
 if REPO not in sys.path:
     sys.path.insert(0, REPO)
 
