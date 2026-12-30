@@ -20,11 +20,11 @@ final class LiveStatusTests: XCTestCase {
     func testGreenOnlyWhenThePCConfirms() {
         let ok = eval()
         XCTAssertEqual(ok.level, .ok)
-        XCTAssertEqual(ok.title, "DAL VIVO")
-        XCTAssertEqual(ok.detail, "ricevuti 300 · persi 2")
+        XCTAssertEqual(ok.title, "LIVE")
+        XCTAssertEqual(ok.detail, "received 300 · lost 2")
         // stesse condizioni, ma stats vecchie: rosso, non verde
         XCTAssertEqual(eval(age: 3.5).level, .bad)
-        XCTAssertEqual(eval(age: 3.5).title, "MAYA NON RISPONDE")
+        XCTAssertEqual(eval(age: 3.5).title, "MAYA NOT REPLYING")
         // mai arrivate
         let never = eval(flags: nil, age: .infinity)
         XCTAssertEqual(never.level, .bad)
@@ -39,10 +39,10 @@ final class LiveStatusTests: XCTestCase {
     }
 
     func testWarningsWhenTheCameraDoesNotMove() {
-        XCTAssertEqual(eval(flags: []).title, "COLLEGATO · CALIBRA")
+        XCTAssertEqual(eval(flags: []).title, "CONNECTED · CALIBRATE")
         XCTAssertEqual(eval(flags: [.calibrated, .frozen]).title, "FREEZE")
-        XCTAssertEqual(eval(tracking: false).title, "TRACKING FERMO")
-        XCTAssertEqual(eval(flags: [.calibrated, .trackingBad]).title, "TRACKING FERMO")
+        XCTAssertEqual(eval(tracking: false).title, "TRACKING LOST")
+        XCTAssertEqual(eval(flags: [.calibrated, .trackingBad]).title, "TRACKING LOST")
         for s in [eval(flags: []), eval(flags: [.calibrated, .frozen]), eval(tracking: false)] {
             XCTAssertEqual(s.level, .warn)
         }
@@ -51,9 +51,9 @@ final class LiveStatusTests: XCTestCase {
     func testThermal() {
         XCTAssertEqual(eval(thermal: 1).level, .ok) // «fair»: normale per un telefono che lavora
         XCTAssertEqual(eval(thermal: 2).level, .warn)
-        XCTAssertEqual(eval(thermal: 2).title, "DAL VIVO · TELEFONO CALDO")
+        XCTAssertEqual(eval(thermal: 2).title, "LIVE · PHONE IS WARM")
         XCTAssertEqual(eval(thermal: 3).level, .bad)
         // il caldo critico vince anche su stats fresche e tutto a posto
-        XCTAssertEqual(eval(thermal: 3).title, "TELEFONO TROPPO CALDO")
+        XCTAssertEqual(eval(thermal: 3).title, "PHONE TOO HOT")
     }
 }

@@ -71,7 +71,7 @@ def units_per_meter() -> float:
     try:
         return UNITS_PER_METER[unit]
     except KeyError as e:
-        raise RuntimeError(f"unita' lineare di Maya non gestita: {unit!r}") from e
+        raise RuntimeError(f"Maya linear unit not supported: {unit!r}") from e
 
 
 @dataclass
@@ -148,13 +148,13 @@ class MayaCameraBridge:
     def start(self) -> None:
         cmds = _cmds()
         if not cmds.objExists(self.camera):
-            raise RuntimeError(f"camera '{self.camera}' non esiste")
+            raise RuntimeError(f"camera '{self.camera}' does not exist")
         driven = self.animated_channels(self.camera)
         if driven:
             # R2, MISURATO il 2026-10-16: con le curve sulla camera, +1 fotogramma la riporta sulla curva (32,9 cm)
             raise RuntimeError(
-                f"la camera dal vivo '{self.camera}' ha animazione su {', '.join(driven)}: il telefono non la "
-                "comanderebbe in playback. Usa una camera senza chiavi (pulsante Nuova); le take vanno su camere loro."
+                f"the live camera '{self.camera}' is animated on {', '.join(driven)}: the phone could not drive "
+                "it during playback. Use a camera with no keyframes (New button); takes go onto cameras of their own."
             )
         self.fault = None
         # MISURATO (F1.1-E, Maya 2026): la lista di xform -matrix e' in cm INTERNI qualunque sia l'unita' della
@@ -168,7 +168,7 @@ class MayaCameraBridge:
         if self.advertise:
             self.advertiser = Advertiser(self.receiver.port)
             self.advertiser.start()
-        log.info("bridge avviato su %s (%.0f Hz, %s unita'/m)", self.camera, self.tick_hz, self._unit)
+        log.info("bridge started on %s (%.0f Hz, %s units/m)", self.camera, self.tick_hz, self._unit)
 
     def stop(self, save_take: bool = True) -> None:
         """Ferma tutto. Una take in corso si salva (e si cuoce se la scena e' sana): chiudere il pannello a meta' take
@@ -190,7 +190,7 @@ class MayaCameraBridge:
         if self.fault is not None and not self.receiver.running:
             return
         self.fault = reason
-        log.error("MagiCAM fermo: %s", reason)
+        log.error("MagiCAM stopped: %s", reason)
         self._stop_timer()
         self._stop_scene_watch()
         if self.recorder.recording:
@@ -221,7 +221,7 @@ class MayaCameraBridge:
 
     def _on_scene_cleared(self) -> None:
         self._scene_jobs = []  # runOnce: il job se ne va da solo, non lo si uccide dall'interno della sua chiamata
-        self._fail("scena nuova o aperta: collegamento fermato, take salvata senza chiavi")
+        self._fail("new scene or scene opened: connection stopped, take saved without keys")
 
     @staticmethod
     def animated_channels(node: str) -> list[str]:
@@ -284,7 +284,7 @@ class MayaCameraBridge:
             cmds = _cmds()
             if not cmds.objExists(self.camera):
                 # R3, MISURATO prima della cura: 59 eccezioni in 1 s, una per tick, e il pannello diceva «dal vivo»
-                self._fail(f"la camera '{self.camera}' non c'e' piu': take salvata senza chiavi")
+                self._fail(f"camera '{self.camera}' no longer exists: take saved without keys")
                 return
             self._drain_commands()
             if self._playing_take and self.recorder.recording and not cmds.play(q=True, state=True):
@@ -316,7 +316,7 @@ class MayaCameraBridge:
             self._maybe_send_stats()
         except Exception as e:  # R3: un guasto ferma il ponte una volta, non un errore per tick
             log.exception("tick")
-            self._fail(f"errore nel tick: {e}")
+            self._fail(f"error in the tick: {e}")
         finally:
             self.stats.note(time.perf_counter() - t0, applied, time.perf_counter())
 
@@ -380,7 +380,7 @@ class MayaCameraBridge:
         """La posa ATTUALE del telefono si lega alla posa ATTUALE della camera di Maya."""
         latest = self.receiver.latest()
         if latest is None:
-            log.warning("calibrazione: nessuna posa dal telefono")
+            log.warning("calibrate: no pose from the phone")
             return False
         msg, _ = latest
         self.session.calibrate(Transform(msg.pos, msg.quat), self.camera_world())
@@ -404,7 +404,7 @@ class MayaCameraBridge:
         if self.rec_plays_timeline:
             self._begin_playback()
         self.recorder.start(name, frame=float(cmds.currentTime(q=True)))
-        log.info("take «%s»: registrazione dal fotogramma %s", self.recorder.name, self.recorder.rec_frame)
+        log.info("take '%s': recording from frame %s", self.recorder.name, self.recorder.rec_frame)
 
     def stop_take(self, bake: bool | None = None) -> Path:
         """Ferma, salva la take GREZZA (atomico, mai sovrascrive) e, se auto_bake, la cuoce su una camera NUOVA.
@@ -426,7 +426,7 @@ class MayaCameraBridge:
         path = self.take_library().save(take)
         self.unsaved_take = None
         self.last_take_path = path
-        log.info("take «%s»: %d campioni, %.2f s -> %s", take.name, len(take.samples), take.duration, path)
+        log.info("take '%s': %d samples, %.2f s -> %s", take.name, len(take.samples), take.duration, path)
         if self.auto_bake if bake is None else bake:
             self.last_bake_keys = self.bake_take(take)
         return path
@@ -445,7 +445,7 @@ class MayaCameraBridge:
             return self.stop_take(bake=bake and self.auto_bake)
         except Exception as e:  # lo stop non deve mai lasciare una take senza traccia
             self.last_error = f"take: {e}"
-            log.exception("stop della take")
+            log.exception("stopping the take")
             if self.recorder.recording:
                 self.recorder.recording = False
             return None
@@ -525,15 +525,13 @@ class MayaCameraBridge:
             cmds.undoInfo(closeChunk=True)
         self.last_take_camera = cam
         self.last_bake_mode = mode
-        log.info(
-            "take «%s»: %d chiavi (%s) su %s, fotogrammi %d-%d", take.name, n, mode, cam, keys[0].frame, keys[-1].frame
-        )
+        log.info("take '%s': %d keys (%s) on %s, frames %d-%d", take.name, n, mode, cam, keys[0].frame, keys[-1].frame)
         return n
 
     def _bake_keys(self, take: Take, keys: list[Keyframe], cam: str) -> int:
         cmds = _cmds()
         if not cmds.objExists(cam):
-            raise RuntimeError(f"camera '{cam}' non esiste")
+            raise RuntimeError(f"camera '{cam}' does not exist")
         shapes = cmds.listRelatives(cam, shapes=True, type="camera") or []
         shape = str(shapes[0]) if shapes else None
         hfa_in = float(cmds.getAttr(f"{shape}.horizontalFilmAperture")) if shape else 0.0
@@ -590,9 +588,11 @@ class MayaCameraBridge:
         if plug.isDestination:
             src = plug.source().node()
             if not src.hasFn(om.MFn.kAnimCurve):
-                raise RuntimeError(f"{plug_name} e' pilotato da un nodo che non e' una curva: non ci cuocio sopra")
+                raise RuntimeError(
+                    f"{plug_name} is driven by a node that is not an animation curve: not baking onto it"
+                )
             fn = oma.MFnAnimCurve(src)
-            log.warning("%s: curva esistente, le chiavi aggiunte non sono annullabili con undo", plug_name)
+            log.warning("%s: existing curve, the keys added to it cannot be undone", plug_name)
         else:
             curve_type = (
                 "animCurveTA"

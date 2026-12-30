@@ -61,13 +61,13 @@ class Advertiser:
 
     def start(self) -> bool:
         if not _HAS_ZEROCONF:
-            log.warning("zeroconf non installato: nessun annuncio Bonjour, scrivi l'IP sul telefono")
+            log.warning("zeroconf is not installed: no Bonjour announcement, type the IP address on the phone")
             return False
         if self.running:
             return True
         addrs = self.addresses or local_ipv4_addresses()
         if not addrs:
-            log.warning("nessun IPv4 locale: nessun annuncio Bonjour")
+            log.warning("no local IPv4 address: no Bonjour announcement")
             return False
         self._info = _zc.ServiceInfo(
             SERVICE_TYPE,
@@ -79,7 +79,7 @@ class Advertiser:
         )
         self._zc = _zc.Zeroconf()
         self._zc.register_service(self._info)
-        log.info("annuncio Bonjour «%s» su %s:%d", self.name, ",".join(addrs), self.port)
+        log.info("Bonjour announcement '%s' on %s:%d", self.name, ",".join(addrs), self.port)
         return True
 
     def stop(self) -> None:

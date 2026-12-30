@@ -27,9 +27,9 @@ class Hold(Enum):
     """Perche' la camera non si muove."""
 
     NONE = "ok"
-    NOT_CALIBRATED = "non calibrata"
-    FROZEN = "freeze"
-    TRACKING = "tracking non normale"
+    NOT_CALIBRATED = "not calibrated"
+    FROZEN = "frozen"
+    TRACKING = "tracking not normal"
 
 
 @dataclass
@@ -76,7 +76,7 @@ class Session:
         self._last_camera = camera_now
         self._frozen = False
         self._reset_filters()
-        log.info("calibrata: ancora %s", camera_now)
+        log.info("calibrated: anchor %s", camera_now)
 
     def recenter(self) -> bool:
         """Riporta la camera sull'ancora senza spostarla: la posa ATTUALE del telefono diventa la nuova calib."""
@@ -99,7 +99,7 @@ class Session:
 
     def set_scale(self, scale: float) -> None:
         if scale <= 0.0:
-            raise ValueError("scala > 0")
+            raise ValueError("scale must be > 0")
         self._reanchor_here()  # cambia scala senza salto
         self.scale = scale
 
@@ -124,7 +124,7 @@ class Session:
             # il tracking e' tornato, o c'e' stato un buco: la camera riparte da dov'e', col telefono dov'e' ORA
             self._last_phone = phone
             self._reanchor_here()
-            log.info("ri-ancorata senza salto (%s)", f"buco di {gap_s:.2f} s" if was_ok else "tracking tornato")
+            log.info("re-anchored without a jump (%s)", f"gap of {gap_s:.2f} s" if was_ok else "tracking is back")
         self._last_phone = phone
         if self.hold() is not Hold.NONE:
             return None

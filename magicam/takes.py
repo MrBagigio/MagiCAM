@@ -95,7 +95,7 @@ class TakeRecorder:
     def start(self, name: str, frame: float | None = None) -> None:
         """`frame` = fotogramma di Maya al Rec: da li' partono le chiavi se la timeline non scorre."""
         if self.recording:
-            raise RuntimeError("take gia' in corso")
+            raise RuntimeError("a take is already being recorded")
         self.name = name or datetime.now().strftime("take_%Y%m%d_%H%M%S")
         self._samples = []
         self._last_t = None
@@ -133,7 +133,7 @@ class TakeRecorder:
 
     def stop(self, metadata: dict[str, object] | None = None) -> Take:
         if not self.recording:
-            raise RuntimeError("nessuna take in corso")
+            raise RuntimeError("no take is being recorded")
         self.recording = False
         meta: dict[str, object] = {
             "created": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -161,7 +161,7 @@ def resample(take: Take, fps: float, start_frame: int = 1) -> list[Keyframe]:
     Numero di chiavi = floor(durata*fps) + 1: 600 campioni a 60 Hz (9,983 s) su 24 fps -> 240 chiavi.
     """
     if fps <= 0 or math.isnan(fps) or math.isinf(fps):
-        raise ValueError(f"fps deve essere > 0: {fps!r}")
+        raise ValueError(f"fps must be > 0: {fps!r}")
     s = take.samples
     if not s:
         return []
@@ -267,7 +267,7 @@ def fps_from_maya_time_unit(unit: str) -> float:
     m = re.fullmatch(r"(\d+(?:\.\d+)?)fps", u)
     if m:
         return float(m.group(1))
-    raise ValueError(f"unita' di tempo di Maya non riconosciuta: {unit!r}")
+    raise ValueError(f"Maya time unit not recognised: {unit!r}")
 
 
 # --- file --------------------------------------------------------------------------------------------------------
@@ -290,11 +290,11 @@ def _sample_to_row(s: Sample) -> list[object]:
 
 def _row_to_sample(row: Sequence[object]) -> Sample:
     if len(row) not in (19, 20):
-        raise TakeError(f"campione con {len(row)} campi, attesi 19 (formato 1) o 20")
+        raise TakeError(f"sample with {len(row)} fields, expected 19 (format 1) or 20")
     f = [float(x) for x in row[:16]]  # type: ignore[arg-type]
     for v in f:
         if math.isnan(v) or math.isinf(v):
-            raise TakeError("campione con valore non finito")
+            raise TakeError("sample with a non-finite value")
     return Sample(
         f[0],
         Transform((f[1], f[2], f[3]), (f[4], f[5], f[6], f[7])),
@@ -342,17 +342,17 @@ def load_take(path: Path) -> Take:
     except (OSError, json.JSONDecodeError) as e:
         raise TakeError(f"{path.name}: {e}") from e
     if not isinstance(doc, dict) or doc.get("magicam_take") not in (1, TAKE_FORMAT):
-        raise TakeError(f"{path.name}: non e' una take MagiCAM (formati 1-{TAKE_FORMAT})")
+        raise TakeError(f"{path.name}: not a MagiCAM take (formats 1-{TAKE_FORMAT})")
     rows = doc.get("samples")
     if not isinstance(rows, list):
-        raise TakeError(f"{path.name}: campioni assenti")
+        raise TakeError(f"{path.name}: no samples")
     samples = tuple(_row_to_sample(r) for r in rows)
     for a, b in pairwise(samples):
         if b.t <= a.t:
-            raise TakeError(f"{path.name}: tempo non crescente a t={b.t}")
+            raise TakeError(f"{path.name}: time is not increasing at t={b.t}")
     meta = doc.get("metadata") or {}
     if not isinstance(meta, dict):
-        raise TakeError(f"{path.name}: metadata non e' un oggetto")
+        raise TakeError(f"{path.name}: metadata is not an object")
     return Take(str(doc.get("name", path.stem)), samples, meta)
 
 
@@ -375,7 +375,7 @@ class TakeLibrary:
 
     def discard(self, path: Path) -> Path:
         if path.parent != self.folder:
-            raise TakeError(f"{path} non sta nella libreria {self.folder}")
+            raise TakeError(f"{path} is not inside the take library {self.folder}")
         cestino = self.folder / CESTINO
         cestino.mkdir(exist_ok=True)
         dest = cestino / f"{int(time.time())}_{path.name}"

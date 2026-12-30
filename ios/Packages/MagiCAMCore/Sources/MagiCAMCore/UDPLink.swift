@@ -38,7 +38,7 @@ public final class UDPLink {
 
     public func connect(host: String, port: UInt16) {
         guard let nwPort = NWEndpoint.Port(rawValue: port) else {
-            setState(.failed("porta non valida"))
+            setState(.failed("invalid port"))
             return
         }
         connect(to: .hostPort(host: NWEndpoint.Host(host), port: nwPort))

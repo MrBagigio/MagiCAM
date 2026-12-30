@@ -18,7 +18,7 @@ struct FoundPC: Identifiable, Equatable {
 final class PCBrowser: ObservableObject {
     @Published var found: [FoundPC] = []
     @Published var selected: String?
-    @Published var status = "cerco PC MagiCAM sulla rete…"
+    @Published var status = "looking for MagiCAM PCs on the network…"
 
     private var browser: NWBrowser?
 
@@ -36,11 +36,11 @@ final class PCBrowser: ObservableObject {
             DispatchQueue.main.async {
                 switch state {
                 case .ready:
-                    self?.status = "nessun PC MagiCAM trovato (scrivi l'IP)"
+                    self?.status = "no MagiCAM PC found (type the IP address)"
                 case .failed(let err):
                     self?.status = "Bonjour: \(err.localizedDescription)"
                 case .waiting(let err):
-                    self?.status = "Bonjour in attesa: \(err.localizedDescription)"
+                    self?.status = "Bonjour waiting: \(err.localizedDescription)"
                 default:
                     break
                 }

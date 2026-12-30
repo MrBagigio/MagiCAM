@@ -3,6 +3,39 @@
 Una voce per commit che cambia comportamento, in testa: cosa, perche', cosa e' stato misurato, cosa resta aperto.
 «Misurato» vuol dire eseguito, con il numero in `docs/MISURE.md`; altrimenti la voce dice «scritto, non misurato».
 
+### v2 — Interfaccia in inglese, installazione in un passo, Maya 2024/2025 scritti e non provati — 2026-12-30
+
+**Cosa.** (1) **Inglese** in tutto cio' che l'utente legge: pannello Maya, messaggi d'errore e di log del pacchetto,
+uscita di `magicam-sim` e dello stress, app iOS (viste, banner `LiveStatus`, avvisi, testi dei permessi). I testi del
+pannello stanno in `magicam/ui/text.py`, senza Qt: la regola della spia (`pill`) e la riga di stato si provano fuori
+da Maya. Tolto un testo che decideva (`take_status.text().startswith("registro")`): ora e' un flag. I valori di
+`Hold` sono inglesi (`not calibrated`, `frozen`, `tracking not normal`). Commenti e docstring restano in italiano.
+(2) **Installazione in un passo**: si trascina `install_magicam.py` nella finestra di Maya; mette il pulsante sulla
+shelf «Custom» o, se non c'e', su quella in vista (`choose_shelf`), e dice dove. Il Python del pulsante porta il
+percorso con `repr` (`build_command`): prima una cartella con una virgoletta o una barra finale lo rompeva. Guida
+in `docs/INSTALL.md`. (3) **Maya 2024/2025**: la scelta di Qt in un posto solo (`magicam/ui/qt.py`: PySide6, poi
+PySide2, mai lo shiboken dell'altro); i comandi Maya usati (`cmds`, `OpenMaya` 2.0, `MFnAnimCurve`) letti uno per
+uno: nessuno e' solo del 2026. (4) **Test col contrasto**, 118 nuovi: ogni campo della posa al SUO offset di
+`docs/PROTOCOL.md` (un codec con qx/qy scambiati passa vettore noto e roundtrip di prima, e cade qui); vettori,
+codici, flag e misure di Python confrontati coi sorgenti Swift (prima li allineava un commento); angoli di Eulero
+contro l'ordine rovesciato, calibrazione contro la formula con l'ordine scambiato, scala, matrice per Maya letta a
+riga contro a colonna, unita'; testi del pannello stato per stato; nessuna parola italiana nei testi a video.
+
+**Misurato.** In locale, Python 3.10.11: pytest 234 verdi (116 di prima + 118), ruff e mypy puliti. Cercatore di
+italiano col contrasto: 167 stringhe con parole italiane nei sorgenti del v2 (9364089), 0 adesso.
+
+**Non misurato.** Niente in Maya e niente sul telefono, per regola di questo punto. Quindi: il pannello coi testi
+nuovi non e' stato riaperto in Maya 2026 (mypy controlla nomi e firme di `text.py` usati dal pannello, non il
+disegno); il trascinamento di `install_magicam.py` e `install(None)` non sono mai girati in Maya; Maya 2024 (PySide2,
+Python 3.10) e Maya 2025: mai aperti, il test di `qt.py` usa moduli finti e prova la SCELTA, non il pannello;
+Python 3.11: lo fa la CI al push, non eseguita qui; l'app iOS: solo stringhe cambiate, build e 13 test Swift
+(8 attese di `LiveStatusTests` aggiornate) li fa la CI al push, non eseguita qui.
+
+**Aperto.** Il README non e' toccato in questo commit: quello nuovo in inglese sta nel lavoro non committato del
+ramo `publish/mit-license-readme`, e dice ancora «panel and app are in Italian» e i nomi italiani dei pulsanti; va
+allineato quando quel lavoro e' committato (testo pronto nella nota di consegna). Da fare col si' dell'utente: una
+apertura del pannello in Maya 2026 e una prova del trascinamento.
+
 ### v2 — Regia dal vivo R4: iPhone da ripresa — 2026-10-16
 
 **Cosa.** (1) Mentre trasmette, l'app spegne il blocco automatico dello schermo (`isIdleTimerDisabled`, rimesso

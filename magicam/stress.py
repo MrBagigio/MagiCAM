@@ -103,18 +103,18 @@ def run(duration_s: float, rate_hz: float = 60.0, record: bool = True, realtime:
 
 
 def main(argv: list[str] | None = None) -> int:
-    p = argparse.ArgumentParser(description="MagiCAM: stress fuori da Maya")
+    p = argparse.ArgumentParser(description="MagiCAM: stress test outside Maya")
     p.add_argument("--duration", type=float, default=60.0)
     p.add_argument("--rate", type=float, default=60.0)
     p.add_argument("--no-record", action="store_true")
     a = p.parse_args(argv)
     r = run(a.duration, a.rate, record=not a.no_record)
     print(
-        f"{r.duration_s:.0f} s @ {a.rate:.0f} Hz: inviate {r.sent}, accettate {r.received}, perse {r.lost}, "
-        f"riordinate {r.reordered}; update {r.updates} "
-        f"(media {r.mean_update_us:.1f} us, max {r.max_update_us:.0f} us); "
-        f"memoria {r.mem_start_kib:.0f} -> {r.mem_end_kib:.0f} KiB (+{r.mem_growth_kib:.0f}); "
-        f"campioni registrati {r.samples_recorded}"
+        f"{r.duration_s:.0f} s @ {a.rate:.0f} Hz: sent {r.sent}, accepted {r.received}, lost {r.lost}, "
+        f"reordered {r.reordered}; updates {r.updates} "
+        f"(mean {r.mean_update_us:.1f} us, max {r.max_update_us:.0f} us); "
+        f"memory {r.mem_start_kib:.0f} -> {r.mem_end_kib:.0f} KiB (+{r.mem_growth_kib:.0f}); "
+        f"samples recorded {r.samples_recorded}"
     )
     return 0
 

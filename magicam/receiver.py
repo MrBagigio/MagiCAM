@@ -88,7 +88,7 @@ class Receiver:
 
     def start(self) -> None:
         if self._running:
-            raise RuntimeError("receiver gia' avviato")
+            raise RuntimeError("receiver already started")
         sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         # niente SO_REUSEADDR: su Windows permetterebbe a due receiver di dividersi la porta in silenzio;
         # meglio un OSError chiaro (F1.8: un receiver orfano in Maya sarebbe rimasto a rubare pacchetti)
@@ -100,7 +100,7 @@ class Receiver:
         self._running = True
         self._thread = threading.Thread(target=self._loop, name="magicam-receiver", daemon=True)
         self._thread.start()
-        log.info("in ascolto su %s:%d", self.host, self.port)
+        log.info("listening on %s:%d", self.host, self.port)
 
     def stop(self) -> None:
         self._running = False
@@ -179,7 +179,7 @@ class Receiver:
             msg = protocol.unpack(data)
         except ProtocolError as e:
             self.stats.rejected += 1
-            log.debug("rifiutato da %s: %s", addr, e)
+            log.debug("rejected from %s: %s", addr, e)
             return
         if isinstance(msg, PoseMessage):
             if not self._is_paired(addr, now):
@@ -190,7 +190,7 @@ class Receiver:
             if self.expected_token is not None:
                 if msg.token != self.expected_token:
                     self.stats.rejected += 1
-                    log.warning("comando %s con token sbagliato da %s", msg.cmd.name, addr)
+                    log.warning("command %s with the wrong pairing code from %s", msg.cmd.name, addr)
                     return
                 with self._lock:
                     self._paired[addr] = now

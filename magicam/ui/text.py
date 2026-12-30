@@ -1,0 +1,182 @@
+"""I testi del pannello, in inglese, senza Qt: cosi' si provano fuori da Maya (`tests/test_ui_text.py`).
+
+Il pannello non compone frasi: passa i fatti (in ascolto, guasto, Hz, hold) e riceve testo e colore. Un testo che
+decide qualcosa (prima: `startswith("registro")`) non esiste piu': lo stato sta in un flag del pannello.
+"""
+
+from __future__ import annotations
+
+from magicam.session import Hold
+
+# colori della spia: un solo posto, letti anche dallo stile del pannello
+GREY, AMBER, GREEN, RED, TEAL = "#6b7280", "#f2a33a", "#3ccf6e", "#ff4d3d", "#1fd8c9"
+
+WINDOW_TITLE = "MagiCAM"
+
+# --- collegamento ---
+GROUP_CONNECTION = "Phone connection"
+LABEL_CAMERA = "Camera"
+TIP_CAMERA = (
+    "The LIVE camera the phone moves: it must have no keyframes. Each take is baked onto a new camera in the "
+    "magicam_takes_grp group."
+)
+BTN_NEW_CAMERA = "New"
+TIP_NEW_CAMERA = "Create a MagiCAM camera 1.6 m above the ground"
+BTN_LOOK = "Look through"
+TIP_LOOK = "Look through this camera in the active viewport"
+LABEL_IP = "PC address"
+NO_NETWORK = "no network"
+TIP_IP = "Type it in the app, Host field (the first one is the local network)"
+PORT_PREFIX = "port "
+LABEL_CODE = "Code"
+BTN_NEW_CODE = "New"
+CHK_PAIRING = "Required"
+TIP_PAIRING = "Off = any phone on the network can move the camera"
+PAIRING_OPEN = "open to the whole network"
+BTN_START = "Start"
+BTN_STOP = "Stop"
+
+# --- camera ---
+GROUP_CAMERA = "Camera"
+BTN_CALIBRATE = "Calibrate"
+TIP_CALIBRATE = "Ties the phone's pose right now to the camera's pose right now"
+BTN_RECENTER = "Recenter"
+TIP_RECENTER = "Restarts from the current position, without a jump"
+BTN_FREEZE = "Freeze"
+BTN_RELEASE = "Release"
+TIP_FREEZE = "Holds the camera still; releasing resumes without a jump"
+LABEL_SCALE = "Motion scale"
+TIP_SCALE = "0.1 = miniature, 10 = crane; changes without a jump"
+CHK_FILTER = "Jitter filter"
+CHK_LOCK_HEIGHT = "Lock height"
+CHK_LOCK_DOLLY = "Lock dolly"
+
+# --- take ---
+GROUP_TAKE = "Take"
+TAKE_NAME_PLACEHOLDER = "take name (empty = date and time)"
+BTN_REC = "● Rec"
+CHK_TIMELINE = "Rec plays the timeline (from the start, real time)"
+TIP_TIMELINE = "Keys land on the frames you watched go by; the take ends with the timeline or with Stop"
+CHK_BAKE = "Bake keys onto a new camera on stop"
+
+# --- numeri dal telefono ---
+GROUP_STATS = "From the phone"
+STAT_NAMES: tuple[tuple[str, str], ...] = (
+    ("rate", "Poses per second"),
+    ("received", "Received"),
+    ("lost", "Lost"),
+    ("tracking", "Tracking"),
+    ("rejected", "Rejected"),
+    ("unpaired", "Not paired"),
+    ("tick", "Cost in Maya"),
+    ("reanchors", "Re-anchors"),
+)
+
+# --- messaggi ---
+MSG_NO_POSE = "No pose from the phone yet: press Start in the app and try again."
+DASH = "—"
+
+_TRACKING = {"NORMAL": "normal", "LIMITED": "limited", "NOT_AVAILABLE": "not available"}
+
+
+def camera_not_created(error: object) -> str:
+    return f"Camera not created: {error}"
+
+
+def cannot_look_through(error: object) -> str:
+    return f"Cannot look through the camera: {error}"
+
+
+def take_not_saved(error: object) -> str:
+    return f"Take not saved: {error}"
+
+
+def take_error(error: str) -> str:
+    return f"ERROR {error}"
+
+
+def rec_button(recording: bool, samples: int) -> str:
+    return f"■ Stop · {samples}" if recording else BTN_REC
+
+
+def recording_take(name: str, from_phone: bool = False) -> str:
+    return f"recording “{name}”…" + (" (started from the phone)" if from_phone else "")
+
+
+def take_summary(path: object, baked: bool, keys: int, mode: str, camera: str | None) -> str:
+    """Dove sta la take salvata e, se cotta, quante chiavi su quale camera e contate come."""
+    if baked and camera:
+        how = "on the frames you watched" if mode == "timeline" else "from the frame where Rec was pressed"
+        return f"saved: {path} · {keys} keys {how} on {camera}"
+    return f"saved: {path}"
+
+
+def tracking_label(state_name: str, reason_name: str) -> str:
+    """Stato del tracking ARKit dai NOMI degli enum del protocollo (es. LIMITED, EXCESSIVE_MOTION)."""
+    text = _TRACKING.get(state_name, state_name.lower().replace("_", " "))
+    if reason_name != "NONE":
+        text += f" ({reason_name.lower().replace('_', ' ')})"
+    return text
+
+
+def pill(
+    *,
+    running: bool,
+    fault: str | None,
+    link_lost: bool,
+    silence_s: float,
+    received: int,
+    rate_hz: float,
+    hold: Hold,
+    frozen: bool,
+) -> tuple[str, str]:
+    """La spia: (testo, colore). E' lo stato del collegamento visto dal PC, non quello che il telefono crede.
+
+    L'ordine e' la regola: un guasto batte tutto, il silenzio batte «in attesa», calibrare viene prima del freeze.
+    """
+    if not running:
+        return ("STOPPED: " + fault, RED) if fault else ("stopped", GREY)
+    if link_lost:
+        return f"CONNECTION LOST · {silence_s:.0f} s", RED
+    if received == 0 or rate_hz < 1.0:
+        return "waiting for the phone", AMBER
+    if hold is Hold.NOT_CALIBRATED:
+        return f"connected · press Calibrate · {rate_hz:.0f} Hz", AMBER
+    if frozen:
+        return "FREEZE", AMBER
+    if hold is Hold.TRACKING:
+        return "phone tracking is not normal", AMBER
+    return f"live · {rate_hz:.0f} Hz", GREEN
+
+
+def status_line(
+    *,
+    running: bool,
+    fault: str | None,
+    link_lost: bool,
+    silence_s: float,
+    bonjour: bool,
+    hold: Hold,
+    received: int,
+    lost: int,
+    reordered: int,
+    rejected: int,
+    unpaired: int,
+    reanchors: int,
+    applied_hz: float,
+    last_cost_ms: float,
+    max_cost_ms: float,
+) -> str:
+    """La riga di stato completa in fondo al pannello (selezionabile; la leggono anche i banchi in Maya)."""
+    if running and link_lost:
+        state = f"CONNECTION LOST for {silence_s:.1f} s"
+    elif running:
+        state = "listening"
+    else:
+        state = "STOPPED: " + fault if fault else "stopped"
+    return (
+        f"{state} · Bonjour {'on' if bonjour else 'off'} · {hold.value} · received {received} · lost {lost} · "
+        f"reordered {reordered} · rejected {rejected} · not paired {unpaired} · "
+        f"re-anchors {reanchors} · applied {applied_hz:.0f} Hz · "
+        f"tick {last_cost_ms:.2f} ms (max {max_cost_ms:.2f})"
+    )

@@ -26,7 +26,7 @@ def quat_normalize(q: Quat) -> Quat:
     x, y, z, w = q
     n = math.sqrt(x * x + y * y + z * z + w * w)
     if n == 0.0:
-        raise ValueError("quaternione nullo")
+        raise ValueError("zero quaternion")
     return (x / n, y / n, z / n, w / n)
 
 
@@ -67,7 +67,7 @@ def quat_from_axis_angle(axis: Vec3, angle_rad: float) -> Quat:
     ax, ay, az = axis
     n = math.sqrt(ax * ax + ay * ay + az * az)
     if n == 0.0:
-        raise ValueError("asse nullo")
+        raise ValueError("zero axis")
     s = math.sin(angle_rad / 2.0) / n
     return (ax * s, ay * s, az * s, math.cos(angle_rad / 2.0))
 
@@ -213,7 +213,7 @@ def apply_anchor(anchor: Transform, scale: float, calib: Transform, phone: Trans
     Risposte note in docs/CONVENZIONI.md e tests/test_math3d.py.
     """
     if scale <= 0.0 or math.isnan(scale) or math.isinf(scale):
-        raise ValueError(f"scale deve essere > 0, finito: {scale!r}")
+        raise ValueError(f"scale must be > 0 and finite: {scale!r}")
     return anchor.compose(relative_motion(calib, phone).scaled_pos(scale))
 
 
@@ -238,7 +238,7 @@ def to_maya_matrix(t: Transform, unit_per_meter: float = 100.0) -> list[float]:
 def from_maya_matrix(m: list[float], unit_per_meter: float = 100.0) -> Transform:
     """Inversa di to_maya_matrix (ignora scala/taglio: prende gli assi normalizzati)."""
     if len(m) != 16:
-        raise ValueError(f"servono 16 valori, trovati {len(m)}")
+        raise ValueError(f"16 values needed, got {len(m)}")
     ax = _normalized((m[0], m[1], m[2]))
     ay = _normalized((m[4], m[5], m[6]))
     az = _normalized((m[8], m[9], m[10]))
@@ -251,5 +251,5 @@ def from_maya_matrix(m: list[float], unit_per_meter: float = 100.0) -> Transform
 def _normalized(v: Vec3) -> Vec3:
     n = vec_norm(v)
     if n == 0.0:
-        raise ValueError("asse nullo nella matrice")
+        raise ValueError("zero axis in the matrix")
     return (v[0] / n, v[1] / n, v[2] / n)

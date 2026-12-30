@@ -46,7 +46,7 @@ class OneEuro:
         d_cutoff: float = DEFAULT_D_CUTOFF,
     ) -> None:
         if min_cutoff <= 0 or d_cutoff <= 0 or beta < 0:
-            raise ValueError("min_cutoff e d_cutoff > 0, beta >= 0")
+            raise ValueError("min_cutoff and d_cutoff must be > 0, beta >= 0")
         self.min_cutoff = min_cutoff
         self.beta = beta
         self.d_cutoff = d_cutoff
@@ -108,7 +108,7 @@ class OneEuroQuat:
         d_cutoff: float = DEFAULT_D_CUTOFF,
     ) -> None:
         if min_cutoff <= 0 or d_cutoff <= 0 or beta < 0:
-            raise ValueError("min_cutoff e d_cutoff > 0, beta >= 0")
+            raise ValueError("min_cutoff and d_cutoff must be > 0, beta >= 0")
         self.min_cutoff = min_cutoff
         self.beta = beta
         self.d_cutoff = d_cutoff

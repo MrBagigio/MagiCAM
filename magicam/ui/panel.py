@@ -18,22 +18,24 @@ from typing import Any
 
 from magicam.maya_bridge import MayaCameraBridge
 from magicam.receiver import Receiver
-from magicam.session import Hold, Session
+from magicam.session import Session
+from magicam.ui import qt
+from magicam.ui import text as T  # noqa: N812 - i testi del pannello, in inglese, provati fuori da Maya
+from magicam.ui.text import AMBER, RED, TEAL
 
 log = logging.getLogger("magicam.ui")
 
-try:
-    from PySide6 import QtCore, QtGui, QtWidgets
-except ImportError:  # Maya 2024
-    from PySide2 import QtCore, QtGui, QtWidgets
+# PySide6 in Maya 2025/2026, PySide2 in Maya 2024 (scritto, NON provato in un 2024 vero): vedi magicam/ui/qt.py
+_QT = qt.load()
+QT_BINDING: str = _QT[0]
+QtCore: Any = _QT[1]
+QtGui: Any = _QT[2]
+QtWidgets: Any = _QT[3]
 
 _PANEL: MagiCamPanel | None = None
 
 DEFAULT_CAMERA = "magicam_live"  # R2: la camera che il telefono muove; le take vanno su camere loro
 _BUILTIN_CAMERAS = {"persp", "top", "front", "side"}
-
-# colori della spia: un solo posto, letti anche dallo stile
-GREY, AMBER, GREEN, RED, TEAL = "#6b7280", "#f2a33a", "#3ccf6e", "#ff4d3d", "#1fd8c9"
 
 _STYLE = f"""
 QDialog#MagiCamPanel {{ background: #23272c; }}
@@ -70,12 +72,8 @@ def _maya_main_window() -> Any:
     try:
         from maya import OpenMayaUI
 
-        try:
-            from shiboken6 import wrapInstance
-        except ImportError:
-            from shiboken2 import wrapInstance
         ptr = OpenMayaUI.MQtUtil.mainWindow()
-        return wrapInstance(int(ptr), QtWidgets.QWidget) if ptr else None
+        return qt.wrap_instance(QT_BINDING)(int(ptr), QtWidgets.QWidget) if ptr else None
     except ImportError:
         return None
 
@@ -145,7 +143,7 @@ def create_camera(name: str = DEFAULT_CAMERA) -> str:
 class MagiCamPanel(QtWidgets.QDialog):  # type: ignore[misc]
     def __init__(self, camera: str, port: int, parent: Any = None) -> None:
         super().__init__(parent)
-        self.setWindowTitle("MagiCAM")
+        self.setWindowTitle(T.WINDOW_TITLE)
         self.setObjectName("MagiCamPanel")
         self.setStyleSheet(_STYLE)
         self.setMinimumWidth(420)
@@ -153,6 +151,7 @@ class MagiCamPanel(QtWidgets.QDialog):  # type: ignore[misc]
         self.receiver = Receiver(port=port)
         self.bridge = MayaCameraBridge(self.session, self.receiver, camera, on_state_changed=self.refresh)
         self._rate: deque[tuple[float, int]] = deque(maxlen=8)  # (perf_counter, ricevute) per i Hz veri
+        self._showing_recording = False  # la riga della take dice «recording…»: un flag, non il testo a video
         self._build(camera, port)
         self._poll = QtCore.QTimer(self)
         self._poll.timeout.connect(self.refresh)
@@ -171,11 +170,11 @@ class MagiCamPanel(QtWidgets.QDialog):  # type: ignore[misc]
         if icon_path:
             icon.setPixmap(QtGui.QIcon(icon_path).pixmap(28, 28))
         head.addWidget(icon)
-        title = QtWidgets.QLabel("MagiCAM")
+        title = QtWidgets.QLabel(T.WINDOW_TITLE)
         title.setObjectName("title")
         head.addWidget(title)
         head.addStretch(1)
-        self.pill = QtWidgets.QLabel("fermo")
+        self.pill = QtWidgets.QLabel("")
         self.pill.setWordWrap(True)  # un guasto lungo va a capo invece di allargare la finestra
         self.pill.setMaximumWidth(300)
         self.pill.setObjectName("pill")
@@ -183,54 +182,51 @@ class MagiCamPanel(QtWidgets.QDialog):  # type: ignore[misc]
         lay.addLayout(head)
 
         # --- collegamento ---
-        box = QtWidgets.QGroupBox("Collegamento col telefono")
+        box = QtWidgets.QGroupBox(T.GROUP_CONNECTION)
         form = QtWidgets.QGridLayout(box)
         form.setColumnStretch(1, 1)
 
-        form.addWidget(QtWidgets.QLabel("Camera"), 0, 0)
+        form.addWidget(QtWidgets.QLabel(T.LABEL_CAMERA), 0, 0)
         self.camera_combo = QtWidgets.QComboBox()
         self.camera_combo.setEditable(True)
-        self.camera_combo.setToolTip(
-            "La camera DAL VIVO che il telefono muove: senza chiavi. Ogni take si cuoce su una camera nuova "
-            "nel gruppo magicam_takes_grp."
-        )
+        self.camera_combo.setToolTip(T.TIP_CAMERA)
         form.addWidget(self.camera_combo, 0, 1)
         cam_btns = QtWidgets.QHBoxLayout()
-        self.new_cam_btn = QtWidgets.QPushButton("Nuova")
-        self.new_cam_btn.setToolTip("Crea una camera MagiCAM a 1,6 m d'altezza")
+        self.new_cam_btn = QtWidgets.QPushButton(T.BTN_NEW_CAMERA)
+        self.new_cam_btn.setToolTip(T.TIP_NEW_CAMERA)
         self.new_cam_btn.clicked.connect(self._new_camera)
-        self.look_btn = QtWidgets.QPushButton("Guarda")
-        self.look_btn.setToolTip("Guarda da questa camera nella vista attiva")
+        self.look_btn = QtWidgets.QPushButton(T.BTN_LOOK)
+        self.look_btn.setToolTip(T.TIP_LOOK)
         self.look_btn.clicked.connect(self._look_through)
         cam_btns.addWidget(self.new_cam_btn)
         cam_btns.addWidget(self.look_btn)
         form.addLayout(cam_btns, 0, 2)
         self._fill_cameras(camera)
 
-        form.addWidget(QtWidgets.QLabel("IP del PC"), 1, 0)
+        form.addWidget(QtWidgets.QLabel(T.LABEL_IP), 1, 0)
         ips = local_ipv4()
-        self.ip_label = QtWidgets.QLabel("  ·  ".join(ips) if ips else "nessuna rete")
+        self.ip_label = QtWidgets.QLabel("  ·  ".join(ips) if ips else T.NO_NETWORK)
         self.ip_label.setObjectName("ip")
         self.ip_label.setTextInteractionFlags(QtCore.Qt.TextInteractionFlag.TextSelectableByMouse)
-        self.ip_label.setToolTip("Da scrivere nell'app, campo Host (il primo e' la rete di casa)")
+        self.ip_label.setToolTip(T.TIP_IP)
         form.addWidget(self.ip_label, 1, 1)
         self.port_spin = QtWidgets.QSpinBox()
         self.port_spin.setRange(1024, 65535)
         self.port_spin.setValue(port)
-        self.port_spin.setPrefix("porta ")
+        self.port_spin.setPrefix(T.PORT_PREFIX)
         form.addWidget(self.port_spin, 1, 2)
 
-        form.addWidget(QtWidgets.QLabel("Codice"), 2, 0)
+        form.addWidget(QtWidgets.QLabel(T.LABEL_CODE), 2, 0)
         self.token_label = QtWidgets.QLabel("")
         self.token_label.setObjectName("code")
         self.token_label.setTextInteractionFlags(QtCore.Qt.TextInteractionFlag.TextSelectableByMouse)
         form.addWidget(self.token_label, 2, 1)
         code_btns = QtWidgets.QHBoxLayout()
-        self.token_btn = QtWidgets.QPushButton("Nuovo")
+        self.token_btn = QtWidgets.QPushButton(T.BTN_NEW_CODE)
         self.token_btn.clicked.connect(self._new_token)
-        self.pair_chk = QtWidgets.QCheckBox("Richiesto")
+        self.pair_chk = QtWidgets.QCheckBox(T.CHK_PAIRING)
         self.pair_chk.setChecked(True)
-        self.pair_chk.setToolTip("Spento = qualunque telefono sulla rete muove la camera")
+        self.pair_chk.setToolTip(T.TIP_PAIRING)
         self.pair_chk.toggled.connect(self._apply_pairing)
         code_btns.addWidget(self.pair_chk)
         code_btns.addWidget(self.token_btn)
@@ -238,70 +234,68 @@ class MagiCamPanel(QtWidgets.QDialog):  # type: ignore[misc]
         self._token = MayaCameraBridge.new_token()
         self._apply_pairing(True)
 
-        self.start_btn = QtWidgets.QPushButton("Avvia")
+        self.start_btn = QtWidgets.QPushButton(T.BTN_START)
         self.start_btn.setObjectName("primary")
         self.start_btn.clicked.connect(self._toggle)
         form.addWidget(self.start_btn, 3, 0, 1, 3)
         lay.addWidget(box)
 
         # --- camera ---
-        box = QtWidgets.QGroupBox("Camera")
+        box = QtWidgets.QGroupBox(T.GROUP_CAMERA)
         grid = QtWidgets.QGridLayout(box)
-        self.calib_btn = QtWidgets.QPushButton("Calibra")
-        self.calib_btn.setToolTip("La posa di adesso del telefono si lega alla posa di adesso della camera")
+        self.calib_btn = QtWidgets.QPushButton(T.BTN_CALIBRATE)
+        self.calib_btn.setToolTip(T.TIP_CALIBRATE)
         self.calib_btn.clicked.connect(self._calibrate)
-        self.recenter_btn = QtWidgets.QPushButton("Ricentra")
-        self.recenter_btn.setToolTip("Riparte dalla posizione attuale senza salto")
+        self.recenter_btn = QtWidgets.QPushButton(T.BTN_RECENTER)
+        self.recenter_btn.setToolTip(T.TIP_RECENTER)
         self.recenter_btn.clicked.connect(self._recenter)
-        self.freeze_btn = QtWidgets.QPushButton("Freeze")
-        self.freeze_btn.setToolTip("Ferma la camera; il rilascio riparte senza salto")
+        self.freeze_btn = QtWidgets.QPushButton(T.BTN_FREEZE)
+        self.freeze_btn.setToolTip(T.TIP_FREEZE)
         self.freeze_btn.clicked.connect(self._toggle_freeze)
         grid.addWidget(self.calib_btn, 0, 0)
         grid.addWidget(self.recenter_btn, 0, 1)
         grid.addWidget(self.freeze_btn, 0, 2)
 
-        grid.addWidget(QtWidgets.QLabel("Scala del moto"), 1, 0)
+        grid.addWidget(QtWidgets.QLabel(T.LABEL_SCALE), 1, 0)
         self.scale_spin = QtWidgets.QDoubleSpinBox()
         self.scale_spin.setRange(0.01, 100.0)
         self.scale_spin.setDecimals(2)
         self.scale_spin.setSingleStep(0.1)
         self.scale_spin.setValue(1.0)
         self.scale_spin.setSuffix(" ×")
-        self.scale_spin.setToolTip("0,1 = miniatura, 10 = gru; cambia senza salto")
+        self.scale_spin.setToolTip(T.TIP_SCALE)
         self.scale_spin.valueChanged.connect(self._set_scale)
         grid.addWidget(self.scale_spin, 1, 1)
-        self.filter_chk = QtWidgets.QCheckBox("Filtro anti-tremolio")
+        self.filter_chk = QtWidgets.QCheckBox(T.CHK_FILTER)
         self.filter_chk.setChecked(True)
         self.filter_chk.toggled.connect(self._set_filter)
         grid.addWidget(self.filter_chk, 1, 2)
-        self.lock_h = QtWidgets.QCheckBox("Blocca altezza")
+        self.lock_h = QtWidgets.QCheckBox(T.CHK_LOCK_HEIGHT)
         self.lock_h.toggled.connect(lambda v: setattr(self.session.locks, "height", bool(v)))
-        self.lock_d = QtWidgets.QCheckBox("Blocca dolly")
+        self.lock_d = QtWidgets.QCheckBox(T.CHK_LOCK_DOLLY)
         self.lock_d.toggled.connect(lambda v: setattr(self.session.locks, "dolly", bool(v)))
         grid.addWidget(self.lock_h, 2, 1)
         grid.addWidget(self.lock_d, 2, 2)
         lay.addWidget(box)
 
         # --- take ---
-        box = QtWidgets.QGroupBox("Take")
+        box = QtWidgets.QGroupBox(T.GROUP_TAKE)
         tl = QtWidgets.QGridLayout(box)
         tl.setColumnStretch(0, 1)
         self.take_name = QtWidgets.QLineEdit()
-        self.take_name.setPlaceholderText("nome della take (vuoto = data e ora)")
+        self.take_name.setPlaceholderText(T.TAKE_NAME_PLACEHOLDER)
         tl.addWidget(self.take_name, 0, 0)
-        self.rec_btn = QtWidgets.QPushButton("● Rec")
+        self.rec_btn = QtWidgets.QPushButton(T.BTN_REC)
         self.rec_btn.setObjectName("rec")
         self.rec_btn.setMinimumWidth(110)
         self.rec_btn.clicked.connect(self._toggle_rec)
         tl.addWidget(self.rec_btn, 0, 1)
-        self.timeline_chk = QtWidgets.QCheckBox("Rec fa partire la timeline (dall'inizio, tempo reale)")
+        self.timeline_chk = QtWidgets.QCheckBox(T.CHK_TIMELINE)
         self.timeline_chk.setChecked(True)
-        self.timeline_chk.setToolTip(
-            "Le chiavi vanno sui fotogrammi che hai visto scorrere; la take finisce con la timeline o con Stop"
-        )
+        self.timeline_chk.setToolTip(T.TIP_TIMELINE)
         self.timeline_chk.toggled.connect(lambda v: setattr(self.bridge, "rec_plays_timeline", bool(v)))
         tl.addWidget(self.timeline_chk, 1, 0, 1, 2)
-        self.bake_chk = QtWidgets.QCheckBox("Chiavi su una camera nuova allo stop")
+        self.bake_chk = QtWidgets.QCheckBox(T.CHK_BAKE)
         self.bake_chk.setChecked(True)
         self.bake_chk.toggled.connect(lambda v: setattr(self.bridge, "auto_bake", bool(v)))
         tl.addWidget(self.bake_chk, 2, 0, 1, 2)
@@ -313,24 +307,14 @@ class MagiCamPanel(QtWidgets.QDialog):  # type: ignore[misc]
         lay.addWidget(box)
 
         # --- numeri veri ---
-        box = QtWidgets.QGroupBox("Dal telefono")
+        box = QtWidgets.QGroupBox(T.GROUP_STATS)
         sg = QtWidgets.QGridLayout(box)
-        self._stat: dict[str, QtWidgets.QLabel] = {}
-        names = [
-            ("rate", "Pose al secondo"),
-            ("received", "Ricevute"),
-            ("lost", "Perse"),
-            ("tracking", "Tracking"),
-            ("rejected", "Rifiutate"),
-            ("unpaired", "Non abbinate"),
-            ("tick", "Costo in Maya"),
-            ("reanchors", "Ri-ancoraggi"),
-        ]
-        for i, (key, label) in enumerate(names):
+        self._stat: dict[str, Any] = {}
+        for i, (key, label) in enumerate(T.STAT_NAMES):
             r, c = divmod(i, 2)
             n = QtWidgets.QLabel(label)
             n.setObjectName("statName")
-            v = QtWidgets.QLabel("—")
+            v = QtWidgets.QLabel(T.DASH)
             v.setObjectName("statValue")
             sg.addWidget(n, r, c * 2)
             sg.addWidget(v, r, c * 2 + 1)
@@ -338,7 +322,7 @@ class MagiCamPanel(QtWidgets.QDialog):  # type: ignore[misc]
         lay.addWidget(box)
 
         # riga di stato completa, selezionabile (la leggono anche i banchi)
-        self.status = QtWidgets.QLabel("fermo")
+        self.status = QtWidgets.QLabel("")
         self.status.setObjectName("hint")
         self.status.setWordWrap(True)
         self.status.setTextInteractionFlags(QtCore.Qt.TextInteractionFlag.TextSelectableByMouse)
@@ -361,7 +345,7 @@ class MagiCamPanel(QtWidgets.QDialog):  # type: ignore[misc]
         try:
             name = create_camera(DEFAULT_CAMERA)
         except (RuntimeError, ImportError) as e:
-            QtWidgets.QMessageBox.critical(self, "MagiCAM", f"Camera non creata: {e}")
+            QtWidgets.QMessageBox.critical(self, T.WINDOW_TITLE, T.camera_not_created(e))
             return
         self._fill_cameras(name)
         self._look_through()
@@ -380,7 +364,7 @@ class MagiCamPanel(QtWidgets.QDialog):  # type: ignore[misc]
                 panel = models[0]
             cmds.lookThru(panel, cam)
         except (RuntimeError, ImportError) as e:
-            QtWidgets.QMessageBox.warning(self, "MagiCAM", f"Non posso guardare dalla camera: {e}")
+            QtWidgets.QMessageBox.warning(self, T.WINDOW_TITLE, T.cannot_look_through(e))
 
     # --- azioni --------------------------------------------------------------------------------------------------
 
@@ -393,14 +377,14 @@ class MagiCamPanel(QtWidgets.QDialog):  # type: ignore[misc]
             try:
                 self.bridge.start()
             except (RuntimeError, OSError) as e:
-                QtWidgets.QMessageBox.critical(self, "MagiCAM", str(e))
+                QtWidgets.QMessageBox.critical(self, T.WINDOW_TITLE, str(e))
                 return
             self._rate.clear()
         self.refresh()
 
     def _calibrate(self) -> None:
         if not self.bridge.calibrate():
-            QtWidgets.QMessageBox.warning(self, "MagiCAM", "Nessuna posa dal telefono: premi Avvia nell'app e riprova.")
+            QtWidgets.QMessageBox.warning(self, T.WINDOW_TITLE, T.MSG_NO_POSE)
         self.refresh()
 
     def _recenter(self) -> None:
@@ -423,7 +407,7 @@ class MagiCamPanel(QtWidgets.QDialog):  # type: ignore[misc]
 
     def _apply_pairing(self, on: bool) -> None:
         self.bridge.require_token(self._token if on else None)
-        self.token_label.setText(f"{self._token:06d}" if on else "aperto a tutta la rete")
+        self.token_label.setText(f"{self._token:06d}" if on else T.PAIRING_OPEN)
         self.token_btn.setEnabled(on)
 
     def _toggle_rec(self) -> None:
@@ -431,20 +415,19 @@ class MagiCamPanel(QtWidgets.QDialog):  # type: ignore[misc]
             try:
                 path = self.bridge.stop_take()
             except (RuntimeError, OSError, ValueError) as e:
-                QtWidgets.QMessageBox.critical(self, "MagiCAM", f"Take non salvata: {e}")
+                QtWidgets.QMessageBox.critical(self, T.WINDOW_TITLE, T.take_not_saved(e))
                 return
+            self._showing_recording = False
             self.take_status.setText(self._take_summary(path))
         else:
             self.bridge.start_take(self.take_name.text().strip())
-            self.take_status.setText(f"registro «{self.bridge.recorder.name}»…")
+            self._showing_recording = True
+            self.take_status.setText(T.recording_take(self.bridge.recorder.name))
         self.refresh()
 
     def _take_summary(self, path: Any) -> str:
         b = self.bridge
-        if b.auto_bake and b.last_take_camera:
-            how = "sui fotogrammi visti" if b.last_bake_mode == "timeline" else "dal fotogramma del Rec"
-            return f"salvata: {path} · {b.last_bake_keys} chiavi {how} su {b.last_take_camera}"
-        return f"salvata: {path}"
+        return T.take_summary(path, b.auto_bake, b.last_bake_keys, b.last_bake_mode, b.last_take_camera)
 
     def _set_filter(self, on: bool) -> None:
         self.session.filter_enabled = bool(on)
@@ -468,26 +451,23 @@ class MagiCamPanel(QtWidgets.QDialog):  # type: ignore[misc]
         running = self.receiver.running
         rate = self._pose_rate(st.received) if running else 0.0
 
-        # spia: lo stato del collegamento visto dal PC, non quello che il telefono crede
-        if not running and self.bridge.fault:
-            self._set_pill("FERMO: " + self.bridge.fault, RED)
-        elif not running:
-            self._set_pill("fermo", GREY)
-        elif self.bridge.link_lost:
-            silence = st.silence_s(time.perf_counter()) or 0.0
-            self._set_pill(f"COLLEGAMENTO PERSO · {silence:.0f} s", RED)
-        elif st.received == 0 or rate < 1.0:
-            self._set_pill("in attesa del telefono", AMBER)
-        elif s.hold is Hold.NOT_CALIBRATED:
-            self._set_pill(f"collegato · premi Calibra · {rate:.0f} Hz", AMBER)
-        elif s.frozen:
-            self._set_pill("FREEZE", AMBER)
-        elif s.hold is Hold.TRACKING:
-            self._set_pill("tracking del telefono non normale", AMBER)
-        else:
-            self._set_pill(f"dal vivo · {rate:.0f} Hz", GREEN)
+        link_lost = bool(running and self.bridge.link_lost)
+        silence = (st.silence_s(time.perf_counter()) or 0.0) if link_lost else 0.0
+        # spia: lo stato del collegamento visto dal PC, non quello che il telefono crede (la regola sta in text.pill)
+        self._set_pill(
+            *T.pill(
+                running=running,
+                fault=self.bridge.fault,
+                link_lost=link_lost,
+                silence_s=silence,
+                received=st.received,
+                rate_hz=rate,
+                hold=s.hold,
+                frozen=s.frozen,
+            )
+        )
 
-        self.start_btn.setText("Ferma" if running else "Avvia")
+        self.start_btn.setText(T.BTN_STOP if running else T.BTN_START)
         self.start_btn.setObjectName("danger" if running else "primary")
         self.camera_combo.setEnabled(not running)
         self.port_spin.setEnabled(not running)
@@ -495,17 +475,19 @@ class MagiCamPanel(QtWidgets.QDialog):  # type: ignore[misc]
         for b in (self.calib_btn, self.recenter_btn, self.freeze_btn, self.rec_btn):
             b.setEnabled(running)
 
-        self.freeze_btn.setText("Rilascia" if s.frozen else "Freeze")
+        self.freeze_btn.setText(T.BTN_RELEASE if s.frozen else T.BTN_FREEZE)
         self.freeze_btn.setObjectName("frozen" if s.frozen else "")
         rec = self.bridge.recorder
-        self.rec_btn.setText(f"■ Stop · {rec.sample_count}" if rec.recording else "● Rec")
+        self.rec_btn.setText(T.rec_button(rec.recording, rec.sample_count))
         self.rec_btn.setObjectName("recOn" if rec.recording else "rec")
-        if rec.recording and not self.take_status.text().startswith("registro"):
-            self.take_status.setText(f"registro «{rec.name}»… (avviata dal telefono)")
-        elif not rec.recording and self.take_status.text().startswith("registro") and self.bridge.last_take_path:
+        if rec.recording and not self._showing_recording:
+            self._showing_recording = True
+            self.take_status.setText(T.recording_take(rec.name, from_phone=True))
+        elif not rec.recording and self._showing_recording and self.bridge.last_take_path:
+            self._showing_recording = False
             self.take_status.setText(self._take_summary(self.bridge.last_take_path))
         if self.bridge.last_error:
-            self.take_status.setText(f"ERRORE {self.bridge.last_error}")
+            self.take_status.setText(T.take_error(self.bridge.last_error))
             self.take_status.setStyleSheet(f"color: {RED};")
         else:
             self.take_status.setStyleSheet("")
@@ -514,16 +496,12 @@ class MagiCamPanel(QtWidgets.QDialog):  # type: ignore[misc]
             w.style().polish(w)
 
         latest = self.receiver.latest()
-        tracking = "—"
+        tracking = T.DASH
         if latest is not None:
             m = latest[0]
-            tracking = {"NORMAL": "normale", "LIMITED": "limitato", "NOT_AVAILABLE": "assente"}.get(
-                m.tracking_state.name, m.tracking_state.name.lower()
-            )
-            if m.tracking_reason.name != "NONE":
-                tracking += f" ({m.tracking_reason.name.lower().replace('_', ' ')})"
+            tracking = T.tracking_label(m.tracking_state.name, m.tracking_reason.name)
         values = {
-            "rate": f"{rate:.1f}" if running else "—",
+            "rate": f"{rate:.1f}" if running else T.DASH,
             "received": str(st.received),
             "lost": str(st.lost),
             "tracking": tracking,
@@ -535,18 +513,24 @@ class MagiCamPanel(QtWidgets.QDialog):  # type: ignore[misc]
         for k, v in values.items():
             self._stat[k].setText(v)
 
-        bonjour = (
-            "Bonjour on" if self.bridge.advertiser is not None and self.bridge.advertiser.running else "Bonjour off"
-        )
-        state = "in ascolto" if running else ("FERMO: " + self.bridge.fault if self.bridge.fault else "fermo")
-        if running and self.bridge.link_lost:
-            silence = st.silence_s(time.perf_counter()) or 0.0
-            state = f"COLLEGAMENTO PERSO da {silence:.1f} s"
         self.status.setText(
-            f"{state} · {bonjour} · {s.hold.value} · ricevute {st.received} · perse {st.lost} · "
-            f"riordinate {st.reordered} · rifiutate {st.rejected} · non abbinate {st.unpaired} · "
-            f"ri-ancoraggi {s.reanchors} · applicate {ts.applied_hz:.0f} Hz · "
-            f"tick {ts.last_cost_ms:.2f} ms (max {ts.max_cost_ms:.2f})"
+            T.status_line(
+                running=running,
+                fault=self.bridge.fault,
+                link_lost=link_lost,
+                silence_s=silence,
+                bonjour=self.bridge.advertiser is not None and self.bridge.advertiser.running,
+                hold=s.hold,
+                received=st.received,
+                lost=st.lost,
+                reordered=st.reordered,
+                rejected=st.rejected,
+                unpaired=st.unpaired,
+                reanchors=s.reanchors,
+                applied_hz=ts.applied_hz,
+                last_cost_ms=ts.last_cost_ms,
+                max_cost_ms=ts.max_cost_ms,
+            )
         )
 
     def closeEvent(self, event: Any) -> None:  # noqa: N802 - firma Qt

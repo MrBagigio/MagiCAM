@@ -178,10 +178,10 @@ def test_load_rejects_garbage(tmp_path: Path):
     row2 = list(row)
     row2[0] = 0.5  # tempo che torna indietro
     bad.write_text(json.dumps({"magicam_take": 1, "samples": [row, row2]}), encoding="utf-8")
-    with pytest.raises(TakeError, match="crescente"):
+    with pytest.raises(TakeError, match="not increasing"):
         load_take(bad)
     bad.write_text(json.dumps({"magicam_take": 7, "samples": []}), encoding="utf-8")
-    with pytest.raises(TakeError, match="formati 1-"):
+    with pytest.raises(TakeError, match="formats 1-"):
         load_take(bad)
 
 

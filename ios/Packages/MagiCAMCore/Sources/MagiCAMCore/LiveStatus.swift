@@ -43,36 +43,36 @@ public struct LiveStatus: Equatable {
         thermal: Int
     ) -> LiveStatus {
         guard running else {
-            return LiveStatus(level: .off, title: "FERMO", detail: "premi Avvia")
+            return LiveStatus(level: .off, title: "STOPPED", detail: "press Start")
         }
         if case .failed(let why) = link {
-            return LiveStatus(level: .bad, title: "RETE: ERRORE", detail: why)
+            return LiveStatus(level: .bad, title: "NETWORK ERROR", detail: why)
         }
         if thermal >= 3 {
-            return LiveStatus(level: .bad, title: "TELEFONO TROPPO CALDO",
-                              detail: "iOS sta per rallentare ARKit: fermati e lascialo raffreddare")
+            return LiveStatus(level: .bad, title: "PHONE TOO HOT",
+                              detail: "iOS is about to slow ARKit down: stop and let it cool")
         }
         guard let s = stats, statsAge < statsFreshSeconds else {
             let detail = stats == nil
-                ? "Maya non ha mai risposto: controlla IP, porta e codice"
-                : String(format: "nessuna risposta da %.0f s", statsAge)
-            return LiveStatus(level: .bad, title: "MAYA NON RISPONDE", detail: detail)
+                ? "Maya has never replied: check IP, port and code"
+                : String(format: "no reply for %.0f s", statsAge)
+            return LiveStatus(level: .bad, title: "MAYA NOT REPLYING", detail: detail)
         }
-        let counts = "ricevuti \(s.received) · persi \(s.lost)"
-        let hot = thermal == 2 ? " · telefono caldo" : ""
+        let counts = "received \(s.received) · lost \(s.lost)"
+        let hot = thermal == 2 ? " · phone is warm" : ""
         if !s.flags.contains(.calibrated) {
-            return LiveStatus(level: .warn, title: "COLLEGATO · CALIBRA", detail: counts + hot)
+            return LiveStatus(level: .warn, title: "CONNECTED · CALIBRATE", detail: counts + hot)
         }
         if !trackingNormal || s.flags.contains(.trackingBad) {
-            return LiveStatus(level: .warn, title: "TRACKING FERMO",
-                              detail: "inquadra qualcosa con dettagli e luce" + hot)
+            return LiveStatus(level: .warn, title: "TRACKING LOST",
+                              detail: "point at something with detail and light" + hot)
         }
         if s.flags.contains(.frozen) {
             return LiveStatus(level: .warn, title: "FREEZE", detail: counts + hot)
         }
         if thermal == 2 {
-            return LiveStatus(level: .warn, title: "DAL VIVO · TELEFONO CALDO", detail: counts)
+            return LiveStatus(level: .warn, title: "LIVE · PHONE IS WARM", detail: counts)
         }
-        return LiveStatus(level: .ok, title: "DAL VIVO", detail: counts)
+        return LiveStatus(level: .ok, title: "LIVE", detail: counts)
     }
 }

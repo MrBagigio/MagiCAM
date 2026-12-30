@@ -151,7 +151,7 @@ def run(traj: Trajectory, cfg: SimulatorConfig, host: str, port: int, realtime: 
 
 
 def main(argv: list[str] | None = None) -> int:
-    p = argparse.ArgumentParser(description="MagiCAM: telefono finto")
+    p = argparse.ArgumentParser(description="MagiCAM: simulated phone")
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=9000)
     p.add_argument("--traj", choices=sorted(TRAJECTORIES), default="circle")
@@ -166,7 +166,7 @@ def main(argv: list[str] | None = None) -> int:
     cfg = SimulatorConfig(a.rate, a.duration, a.loss, a.reorder, a.limited_from, a.limited_for, sensor_clock=a.clock)
     recs = run(TRAJECTORIES[a.traj](), cfg, a.host, a.port)
     sent = sum(1 for r in recs if r.sent)
-    print(f"inviati {sent}/{len(recs)} pacchetti ({a.traj} @ {a.rate} Hz per {a.duration} s) a {a.host}:{a.port}")
+    print(f"sent {sent}/{len(recs)} packets ({a.traj} @ {a.rate} Hz for {a.duration} s) to {a.host}:{a.port}")
     return 0
 
 

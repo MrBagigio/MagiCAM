@@ -146,23 +146,23 @@ def pack(m: Message) -> bytes:
 def _finite(name: str, *values: float) -> None:
     for v in values:
         if math.isnan(v) or math.isinf(v):
-            raise ProtocolError(f"{name}: valore non finito {v!r}")
+            raise ProtocolError(f"{name}: non-finite value {v!r}")
 
 
 def unpack(data: bytes) -> Message:
     """Decodifica un datagramma. Solleva ProtocolError su qualunque scostamento dalla specifica."""
     if len(data) < HEADER_SIZE:
-        raise ProtocolError(f"header: {len(data)} byte, servono {HEADER_SIZE}")
+        raise ProtocolError(f"header: {len(data)} bytes, {HEADER_SIZE} needed")
     magic, version, mtype, seq, t_sensor = _HEADER.unpack_from(data)
     if magic != MAGIC:
         raise ProtocolError(f"magic: {magic!r}")
     if version != PROTOCOL_VERSION:
-        raise ProtocolError(f"version: {version}, attesa {PROTOCOL_VERSION}")
+        raise ProtocolError(f"version: {version}, expected {PROTOCOL_VERSION}")
     _finite("t_sensor", t_sensor)
 
     if mtype == MessageType.POSE:
         if len(data) != POSE_SIZE:
-            raise ProtocolError(f"pose: {len(data)} byte, attesi {POSE_SIZE}")
+            raise ProtocolError(f"pose: {len(data)} bytes, expected {POSE_SIZE}")
         state, reason, px, py, pz, qx, qy, qz, qw, focal, w, h, ev = _POSE.unpack_from(data, HEADER_SIZE)
         _finite("pos", px, py, pz)
         _finite("quat", qx, qy, qz, qw)
@@ -170,7 +170,7 @@ def unpack(data: bytes) -> Message:
         _finite("exposure_offset", ev)
         norm = math.sqrt(qx * qx + qy * qy + qz * qz + qw * qw)
         if abs(norm - 1.0) > QUAT_NORM_TOLERANCE:
-            raise ProtocolError(f"quat: norma {norm:.4f} fuori da 1±{QUAT_NORM_TOLERANCE}")
+            raise ProtocolError(f"quat: norm {norm:.4f} outside 1±{QUAT_NORM_TOLERANCE}")
         try:
             tstate = TrackingState(state)
             treason = TrackingReason(reason)
@@ -180,7 +180,7 @@ def unpack(data: bytes) -> Message:
 
     if mtype == MessageType.COMMAND:
         if len(data) != COMMAND_SIZE:
-            raise ProtocolError(f"command: {len(data)} byte, attesi {COMMAND_SIZE}")
+            raise ProtocolError(f"command: {len(data)} bytes, expected {COMMAND_SIZE}")
         cmd, token, value = _COMMAND.unpack_from(data, HEADER_SIZE)
         _finite("value", value)
         try:
@@ -190,7 +190,7 @@ def unpack(data: bytes) -> Message:
 
     if mtype == MessageType.STATS:
         if len(data) != STATS_SIZE:
-            raise ProtocolError(f"stats: {len(data)} byte, attesi {STATS_SIZE}")
+            raise ProtocolError(f"stats: {len(data)} bytes, expected {STATS_SIZE}")
         received, lost, latency_ms, flags = _STATS.unpack_from(data, HEADER_SIZE)
         _finite("latency_ms", latency_ms)
         return StatsMessage(seq, t_sensor, received, lost, latency_ms, flags)

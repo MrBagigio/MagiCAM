@@ -109,21 +109,21 @@ struct ContentView: View {
     // MARK: - sezioni
 
     private var connectionSection: some View {
-        Section("Collegamento") {
-            TextField("Host (IP del PC con Maya)", text: $host)
+        Section("Connection") {
+            TextField("Host (IP address of the PC running Maya)", text: $host)
                 .keyboardType(.numbersAndPunctuation)
                 .textInputAutocapitalization(.never)
                 .disableAutocorrection(true)
                 .disabled(manager.isRunning)
-            TextField("Porta UDP", value: $port, format: .number)
+            TextField("UDP port", value: $port, format: .number)
                 .keyboardType(.numberPad)
                 .disabled(manager.isRunning)
-            TextField("Codice sul pannello MagiCAM (vuoto = nessuno)", text: $tokenText)
+            TextField("Code shown on the MagiCAM panel (empty = none)", text: $tokenText)
                 .keyboardType(.numberPad)
                 .disabled(manager.isRunning)
             if !browser.found.isEmpty {
-                Picker("PC trovati (Bonjour)", selection: $browser.selected) {
-                    Text("— IP a mano —").tag(Optional<String>.none)
+                Picker("PCs found (Bonjour)", selection: $browser.selected) {
+                    Text("— type the IP —").tag(Optional<String>.none)
                     ForEach(browser.found, id: \.name) { pc in
                         Text(pc.name).tag(Optional(pc.name))
                     }
@@ -132,7 +132,7 @@ struct ContentView: View {
             } else {
                 Text(browser.status).font(.footnote).foregroundColor(.secondary)
             }
-            Button(manager.isRunning ? "Ferma" : "Avvia") {
+            Button(manager.isRunning ? "Stop" : "Start") {
                 haptic.impactOccurred()
                 if manager.isRunning {
                     manager.stop()
@@ -155,11 +155,11 @@ struct ContentView: View {
     private var cameraSection: some View {
         Section("Camera") {
             HStack {
-                Button("Calibra") { command(.calibrate) }
+                Button("Calibrate") { command(.calibrate) }
                 Spacer()
-                Button("Ricentra") { command(.recenter) }
+                Button("Recenter") { command(.recenter) }
                 Spacer()
-                Button(frozen ? "Rilascia" : "Freeze") {
+                Button(frozen ? "Release" : "Freeze") {
                     frozenRequested = !frozen
                     command(frozenRequested ? .freeze : .unfreeze)
                 }
@@ -170,7 +170,7 @@ struct ContentView: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
-                    Text("Scala del moto")
+                    Text("Motion scale")
                     Spacer()
                     Text(scaleLabel).font(.system(.body, design: .monospaced)).foregroundColor(.secondary)
                 }
@@ -186,21 +186,21 @@ struct ContentView: View {
     }
 
     private var statusSection: some View {
-        Section("Stato") {
-            row("Rete", linkText)
+        Section("Status") {
+            row("Network", linkText)
             row("Tracking ARKit", ARSessionManager.describe(manager.tracking))
-            row("Formato video", manager.videoFormat)
+            row("Video format", manager.videoFormat)
             if !manager.videoFormatsAvailable.isEmpty {
-                Text("Disponibili: \(manager.videoFormatsAvailable)").font(.footnote).foregroundColor(.secondary)
+                Text("Available: \(manager.videoFormatsAvailable)").font(.footnote).foregroundColor(.secondary)
             }
-            row("Pacchetti spediti", "\(manager.framesSent)")
+            row("Packets sent", "\(manager.framesSent)")
             if let s = freshStats {
-                row("Ricevuti dal PC", "\(s.received)")
-                row("Persi", "\(s.lost)")
-                row("Latenza (stima PC)", String(format: "%.0f ms", s.latencyMs))
+                row("Received by the PC", "\(s.received)")
+                row("Lost", "\(s.lost)")
+                row("Latency (PC estimate)", String(format: "%.0f ms", s.latencyMs))
                 row("Maya", mayaText(s.flags))
             } else {
-                row("Dal PC", manager.isRunning ? "nessuna risposta (freeze/rec a video = richiesti, non confermati)" : "—")
+                row("From the PC", manager.isRunning ? "no reply (freeze/rec shown = requested, not confirmed)" : "—")
             }
             if let n = manager.notice {
                 Text(n).font(.footnote).foregroundColor(.orange)
@@ -230,10 +230,10 @@ struct ContentView: View {
 
     private var linkText: String {
         switch manager.linkState {
-        case .idle: return "fermo"
-        case .connecting: return "connessione…"
-        case .ready: return "pronto"
-        case .failed(let why): return "errore: \(why)"
+        case .idle: return "stopped"
+        case .connecting: return "connecting…"
+        case .ready: return "ready"
+        case .failed(let why): return "error: \(why)"
         }
     }
 
@@ -244,10 +244,10 @@ struct ContentView: View {
 
     private func mayaText(_ f: StatsFlags) -> String {
         var parts: [String] = []
-        parts.append(f.contains(.calibrated) ? "calibrata" : "NON calibrata")
-        if f.contains(.frozen) { parts.append("freeze") }
-        if f.contains(.recording) { parts.append("in take") }
-        if f.contains(.trackingBad) { parts.append("tracking fermo") }
+        parts.append(f.contains(.calibrated) ? "calibrated" : "NOT calibrated")
+        if f.contains(.frozen) { parts.append("frozen") }
+        if f.contains(.recording) { parts.append("recording") }
+        if f.contains(.trackingBad) { parts.append("tracking lost") }
         return parts.joined(separator: " · ")
     }
 

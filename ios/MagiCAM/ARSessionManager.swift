@@ -189,7 +189,7 @@ final class ARSessionManager: NSObject, ObservableObject, ARSessionDelegate {
                 // Il mondo ARKit puo' essersi spostato: ricentra, cosi' la camera di Maya non salta.
                 wasRelocalizing = false
                 send(.recenter)
-                DispatchQueue.main.async { self.notice = "Tracking ripreso: camera ricentrata" }
+                DispatchQueue.main.async { self.notice = "Tracking is back: camera recentered" }
             }
         default:
             break
@@ -204,12 +204,12 @@ final class ARSessionManager: NSObject, ObservableObject, ARSessionDelegate {
     }
 
     func sessionWasInterrupted(_ session: ARSession) {
-        DispatchQueue.main.async { self.notice = "Sessione AR interrotta" }
+        DispatchQueue.main.async { self.notice = "AR session interrupted" }
     }
 
     func sessionInterruptionEnded(_ session: ARSession) {
         wasRelocalizing = true // al ritorno il tracking rilocalizza: trattato come sopra
-        DispatchQueue.main.async { self.notice = "Sessione AR ripresa" }
+        DispatchQueue.main.async { self.notice = "AR session resumed" }
     }
 
     func sessionShouldAttemptRelocalization(_ session: ARSession) -> Bool {
@@ -248,13 +248,13 @@ final class ARSessionManager: NSObject, ObservableObject, ARSessionDelegate {
 
     static func describe(_ state: ARCamera.TrackingState) -> String {
         switch state {
-        case .normal: return "normale"
-        case .notAvailable: return "non disponibile"
-        case .limited(.initializing): return "limitato: inizializzazione"
-        case .limited(.relocalizing): return "limitato: rilocalizzazione"
-        case .limited(.excessiveMotion): return "limitato: movimento eccessivo"
-        case .limited(.insufficientFeatures): return "limitato: pochi riferimenti"
-        case .limited: return "limitato"
+        case .normal: return "normal"
+        case .notAvailable: return "not available"
+        case .limited(.initializing): return "limited: initializing"
+        case .limited(.relocalizing): return "limited: relocalizing"
+        case .limited(.excessiveMotion): return "limited: too much motion"
+        case .limited(.insufficientFeatures): return "limited: not enough detail in view"
+        case .limited: return "limited"
         }
     }
 }
