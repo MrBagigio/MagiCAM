@@ -15,6 +15,13 @@ and what has not, is listed below. If you try it, an issue saying what happened 
 - Pairs with a 6-digit code, so another phone on the same network cannot move your camera.
 - Includes a simulated phone, so the receiver can be tried without an iPhone or Maya.
 
+## Related work
+
+MagiCAM is not the first tool of this kind. [VirtuCamera](https://github.com/theweirdbyte/VirtuCamera-Maya) by
+The Weird Byte is an established app for iOS and Android with a Maya plug-in, and it does more than MagiCAM does today.
+What is different here: the phone app, the network protocol and the Maya side are all in this repository under the MIT
+license, so each part can be read, changed and reused.
+
 ## What has been tested
 
 | | Result |
