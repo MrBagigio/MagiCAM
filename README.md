@@ -100,6 +100,8 @@ If no poses arrive, check that the firewall allows incoming UDP on port 9000 and
 - Only one phone moves the camera at a time. A second one takes over after the first has been silent for 3 seconds.
 - Poses travel unencrypted, and the limit on wrong pairing codes is per IP address, so someone who forges addresses
   on your network can get around it. Use it on a network you trust.
+- The figure the app labels *Latency (PC estimate)* is not a latency: it is how much later the last pose arrived
+  than the most punctual recent one. A constant delay reads as zero. The label will be renamed in the app.
 - The app does not yet tell you when Maya refuses a *Calibrate* because tracking is poor; the Maya panel does.
 
 ## Try it without Maya or a phone

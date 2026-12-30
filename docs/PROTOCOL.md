@@ -68,7 +68,12 @@ contano (`unpaired`), un comando col token sbagliato si conta in `rejected`. Con
 |---|---|---|---|
 | 20 | received | u32 | pose ricevute dall'avvio |
 | 24 | lost | u32 | buchi di `seq` |
-| 28 | latency_ms | f32 | stima (vedi `receiver.py`) |
+| 28 | latency_ms | f32 | NON una latenza: ritardo dell'ultima posa sopra il minimo della finestra (vedi sotto) |
+
+`latency_ms` tiene il nome per non cambiare il formato, ma non misura la latenza telefono→PC: i due orologi non
+sono confrontabili. E' di quanto l'ultima posa e' arrivata piu' tardi della piu' puntuale delle ultime 120
+(~2 s a 60 Hz). Un ritardo fisso, anche di secondi, da' 0 (`tests/test_latency_name.py`): dice quanto il flusso
+e' irregolare, non quanto e' in ritardo.
 | 32 | flags | u8 | bit0 calibrato · bit1 freeze · bit2 in take · bit3 tracking non normale · bit4 Calibrate rifiutato |
 
 Il bit4 (dal 2026-12-30) resta alzato per 3 s dopo un Calibrate che non ha fatto niente: tracking non buono, o

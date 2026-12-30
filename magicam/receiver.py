@@ -59,7 +59,14 @@ class Stats:
     last_t_sensor: float | None = None  # t_sensor dell'ultima posa accettata
     last_recv_mono: float | None = None  # time.perf_counter() dell'ultima posa accettata
     _offsets: deque[float] = field(default_factory=lambda: deque(maxlen=LATENCY_WINDOW), repr=False)
+    # NON e' la latenza telefono->PC: gli orologi dei due non sono confrontabili. E' di quanto l'ultima posa e'
+    # arrivata piu' tardi della piu' puntuale della finestra: un ritardo fisso, anche di secondi, da' 0.
+    # Il nome resta per il campo delle stats (docs/PROTOCOL.md); `delay_over_min_ms` e' il nome giusto.
     latency_ms: float = 0.0
+
+    @property
+    def delay_over_min_ms(self) -> float:
+        return self.latency_ms
 
     def note_latency(self, t_sensor: float, t_recv: float) -> None:
         # offset = t_recv - t_sensor; il minimo su una finestra e' la stima dell'offset fra orologi + latenza minima
