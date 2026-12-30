@@ -1,16 +1,15 @@
 # STATO — MagiCAM
 
 Com'e' adesso, non com'e' andata: la storia sta nel `CHANGELOG.md` (ultime voci in testa) e i numeri in
-`docs/MISURE.md`. Questo file si riscrive, non si allunga. Aggiornato il 2026-12-30.
+`docs/MISURE.md`. Questo file si riscrive, non si allunga. Aggiornato il 2026-12-31.
 
 ## Dove siamo
 
 - Ramo di lavoro `punto1/english-ui-install-compat`, worktree `MagiCAM-punto1` accanto alla cartella principale.
 - Su GitHub (`master`, ramo predefinito, repo pubblico con licenza MIT) ci sono i blocchi 1, 2 e 4, compresa la
   correzione del drop-frame. Il blocco 3 (iOS) non e' cominciato.
-- In locale: pytest 330 verdi, ruff e mypy puliti, Python 3.10 su Windows 11.
-- La CI su GitHub e' in coda da ore, nessun job preso da un runner. La causa non si sa: si vede solo dalle
-  impostazioni dell'account (Billing, Actions). Finche' non e' verde: niente release, niente `.ipa`, niente Swift.
+- La CI su GitHub e' ripartita il 30/12 dopo ore in coda (causa non nota). Python: 331 test verdi su Linux e Windows,
+  3.10 e 3.11. iOS: verde su `749079b` (dopo, `ios/` non cambia): test Swift, build non firmata e `.ipa`.
 
 ## Che cosa c'e'
 
@@ -23,7 +22,7 @@ Com'e' adesso, non com'e' andata: la storia sta nel `CHANGELOG.md` (ultime voci 
 - Obiettivo: lo decide Maya, salvo «Lens: from the phone» nel pannello (preferenza `magicam_lens_source`).
 - Take: timecode nei metadati (`magicam/timecode.py`), esportazione USD testo
   (`python -m magicam.usd_export take.magicam.json shot.usda`).
-- App iOS (`ios/`): testi in inglese, identificativo `io.github.mrbagigio.magicam`. Non ricompilata da ottobre.
+- App iOS (`ios/`): testi in inglese, identificativo `io.github.mrbagigio.magicam`. Compilata dalla CI, mai provata oggi su un telefono.
 
 ## Misurato e non misurato
 
@@ -37,11 +36,10 @@ NON misurato, e va scritto cosi' ovunque:
 - In Maya: la tendina dell'obiettivo, il timecode nei metadati allo stop della take, il trascinamento col mouse.
 - Il file USD in un lettore USD (usdview, Maya, Houdini). Convalidarlo con `usd-core` chiede un'installazione:
   prima il si' dell'utente.
-- La CI modificata (Windows nella matrice, iOS anche su `master`).
 
 ## Aperti
 
-1. Blocco 3, iOS, fermo finche' la CI non compila Swift:
+1. Blocco 3, iOS, il prossimo (Swift si compila solo sulla CI):
    - mostrare all'operatore il Calibrate rifiutato (`StatsFlags.calibrateRefused` c'e', `LiveStatus` non lo usa);
    - rinominare «Latency (PC estimate)» in `ContentView.swift`: non e' una latenza (vedi `PROTOCOL.en.md`);
    - `UDPLink`: ritorno dallo stato `.failed`, e `receiveLoop` che si ferma al primo errore;
@@ -74,7 +72,7 @@ NON misurato, e va scritto cosi' ovunque:
 > Lavori su MagiCAM (iPhone ARKit → UDP → camera di Maya), repo pubblico MIT. Leggi `docs/STATO.md` e le prime due
 > voci di `CHANGELOG.md`, non la storia. Parti dal ramo `punto1/english-ui-install-compat` aggiornato a
 > `origin/master`. Prima di toccare codice lancia `ruff check .`, `ruff format --check .`, `mypy`, `pytest`: devono
-> essere verdi (330 test). Fai UN punto degli Aperti alla volta, quello che ti viene indicato; se non te ne viene
+> essere verdi (331 test). Fai UN punto degli Aperti alla volta, quello che ti viene indicato; se non te ne viene
 > indicato uno e la CI e' verde, il blocco 3 (iOS). Per ogni difetto: test rosso, cura, contrasto, voce nel
 > CHANGELOG con misurato e non misurato, un commit. Niente push, niente Maya sul PC e niente installazioni senza
 > il si' dell'utente nella tua chat. Alla fine aggiorna questo STATO riscrivendolo e manda un solo messaggio con

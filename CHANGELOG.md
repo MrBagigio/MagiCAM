@@ -3,6 +3,21 @@
 Una voce per commit che cambia comportamento, in testa: cosa, perche', cosa e' stato misurato, cosa resta aperto.
 «Misurato» vuol dire eseguito, con il numero in `docs/MISURE.md`; altrimenti la voce dice «scritto, non misurato».
 
+### v2 — Lo strumento di stress usa tutte le pose, come il ponte di Maya — 2026-12-31
+
+**Cosa.** `magicam.stress` applicava solo l'ultima posa di ogni giro (`latest()`), mentre `maya_bridge` le prende
+tutte (`drain_recent()`) dal 2026-10-15: lo strumento aveva ancora il difetto gia' curato nel prodotto. Ora svuota
+la coda come il ponte; `run(tick_s=...)` sceglie la durata del giro. Il test chiede tutte le pose, non il 90%.
+
+**Perche'.** La CI su Windows con Python 3.10 era rossa: 205 pose usate su 240, con 240 ricevute e 0 perse.
+
+**Misurato, sulla CI (Linux e Windows, Python 3.10 e 3.11).** Test nuovo con un giro da 50 ms, prima della cura:
+40 pose su 120 su tre macchine e 34 su Windows 3.10, dove cadeva anche il test di prima (213 su 240). Dopo la cura:
+331 test verdi su tutte e quattro. Il codice che gira in Maya non cambia.
+
+**Non misurato.** Perche' il test di prima cadesse solo su Windows 3.10: la durata vera di `time.sleep` su quella
+macchina non e' stata letta. La cura non ne dipende.
+
 ### v2 — L'esportazione USD tiene il drop-frame della take — 2026-12-30
 
 **Cosa.** `usd_export` prende il drop-frame dai metadati della take quando chi esporta non lo dice e la frequenza

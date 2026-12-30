@@ -76,15 +76,14 @@ def run(
             now = time.perf_counter()
             if t_sender_done is None and not sender.is_alive():
                 t_sender_done = now
-            # `done` si decide PRIMA di svuotare la coda: l'ultimo giro prende anche le pose appena arrivate. Un
-            # secondo di attesa al massimo per i pacchetti ancora in volo.
-            done = t_sender_done is not None and (receiver.stats.received >= sent or now - t_sender_done > 1.0)
             for msg in receiver.drain_recent():
                 t0 = time.perf_counter()
                 cam = session.update(msg)
                 recorder.add(msg, cam)
                 costs.append(time.perf_counter() - t0)
-            if done:
+            # Fine: usate tutte, oppure un secondo dopo l'ultimo invio (pacchetti persi). Si contano le pose USATE e non
+            # `stats.received`, che il ricevitore aumenta un attimo prima di mettere la posa in coda.
+            if len(costs) >= sent or (t_sender_done is not None and now - t_sender_done > 1.0):
                 break
             time.sleep(tick_s)
         mem_end = tracemalloc.get_traced_memory()[0] / 1024.0
