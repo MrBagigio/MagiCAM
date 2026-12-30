@@ -5,8 +5,9 @@ take, la camera prende l'ultima. I comandi arrivano a una callback, chiamata nel
 deve solo accodare, non toccare Maya.
 
 Pairing (F4.1): con `expected_token` impostato, un mittente e' «abbinato» solo dopo un comando col token giusto
-(il telefono manda PING ogni secondo); le pose di mittenti non abbinati, o abbinati da piu' di PAIR_TTL_S, si
-scartano e si contano in `stats.unpaired`. Con `expected_token=None` chiunque sulla LAN muove la camera.
+(il telefono manda PING ogni secondo) e lo resta finche' trasmette pose o PING; le pose di mittenti non abbinati,
+o zitti da piu' di PAIR_TTL_S, si scartano e si contano in `stats.unpaired`. Un codice nuovo sgancia tutti.
+Con `expected_token=None` chiunque sulla LAN muove la camera.
 
 Orologio: `time.perf_counter()`, non `time.monotonic()` (su Windows ha un passo di 15,6 ms: misurato nel banco F1.8).
 """
@@ -32,7 +33,7 @@ DEFAULT_PORT = 9000
 RECV_BUFFER = 256 * 1024
 LATENCY_WINDOW = 120  # campioni (~2 s a 60 Hz) per stimare l'offset fra orologi
 STALE_AFTER_S = 0.5  # senza pacchetti per piu' di cosi' lo stato e' «perso»
-PAIR_TTL_S = 3.0  # un abbinamento vale per cosi' tanto dopo l'ultimo comando col token
+PAIR_TTL_S = 3.0  # un abbinamento vale per cosi' tanto dopo l'ultimo PING col codice giusto O l'ultima posa
 RECENT_MAXLEN = 1024  # pose accettate in attesa del tick (~17 s a 60 Hz): la take le vuole TUTTE
 GUESS_BURST = 5  # codici sbagliati che un indirizzo puo' mandare di fila prima del freno
 GUESS_REFILL_S = 2.0  # poi un tentativo ogni cosi' tanto (1 milione di codici: ~23 giorni per provarli tutti)
@@ -91,7 +92,7 @@ class Receiver:
         self.port = port
         self.host = host
         self.on_command = on_command
-        self.expected_token = expected_token
+        self._expected_token = expected_token
         self.stats = Stats()
         self._lock = threading.Lock()
         self._latest: tuple[PoseMessage, float] | None = None
@@ -132,6 +133,19 @@ class Receiver:
         if self._sock is not None:
             self._sock.close()
             self._sock = None
+
+    @property
+    def expected_token(self) -> int | None:
+        return self._expected_token
+
+    @expected_token.setter
+    def expected_token(self, token: int | None) -> None:
+        # Un codice nuovo sgancia tutti. MISURATO prima della cura (test H): chi era abbinato col codice vecchio
+        # continuava a muovere la camera finche' il suo abbinamento non scadeva da solo.
+        if token != self._expected_token:
+            with self._lock:
+                self._paired.clear()
+        self._expected_token = token
 
     @property
     def running(self) -> bool:
@@ -243,6 +257,11 @@ class Receiver:
             if not self._is_paired(addr, now):
                 self.stats.unpaired += 1
                 return
+            if self.expected_token is not None:
+                # R6: chi e' abbinato resta abbinato finche' trasmette. MISURATO prima della cura (test H): con i
+                # PING persi per piu' di PAIR_TTL_S, 300 pose arrivate bene su 480 venivano scartate.
+                with self._lock:
+                    self._paired[addr] = now
             self._accept_pose(msg, addr, now)
         elif isinstance(msg, CommandMessage):
             if self.expected_token is not None:
