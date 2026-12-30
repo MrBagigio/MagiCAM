@@ -42,7 +42,11 @@ license, so each part can be read, changed and reused.
 - Maya 2024 and 2025: the code is written for them, nobody has run it there;
 - macOS and Linux;
 - dragging the installer with an actual mouse (the test calls the Maya function that handles a dropped file);
-- the 60 fps video format, and the large status banner and REC button on a device.
+- the 60 fps video format, and the large status banner and REC button on a device;
+- the receiver rules added in December (app restart, pairing during packet loss, one active phone): tested with
+  built packets and local sockets, not with a real phone;
+- the timecode in take metadata and the lens choice, inside Maya;
+- the USD export in a USD reader.
 
 The full log, in Italian, is in [`docs/MISURE.md`](docs/MISURE.md).
 
@@ -104,6 +108,20 @@ If no poses arrive, check that the firewall allows incoming UDP on port 9000 and
   than the most punctual recent one. A constant delay reads as zero. The label will be renamed in the app.
 - The app does not yet tell you when Maya refuses a *Calibrate* because tracking is poor; the Maya panel does.
 
+## Export a take to USD
+
+Every take is saved as a `.magicam.json` file in a `magicam_takes` folder next to the scene. It can be written out
+as a USD text file with one camera, its position and focal length per frame:
+
+```bash
+python -m magicam.usd_export shot.magicam.json shot.usda --focal-mm 35
+```
+
+The file is in centimetres, Y up, at the frame rate of the take; without `--focal-mm` it uses the phone's lens.
+It also carries the take's timecode, which is computed from Maya timeline frame numbers: it is not genlock and not
+synced to any device. The numbers in the file are checked against the take by the tests; the file has **not been
+opened in a USD reader** yet.
+
 ## Try it without Maya or a phone
 
 ```bash
@@ -119,7 +137,7 @@ python -m magicam.simulator --host 127.0.0.1 --port 9000 --traj circle
 | `magicam/` | receiver, pose maths, filter, takes, Maya bridge and panel (Python, no required dependencies) |
 | `ios/` | SwiftUI app and `MagiCAMCore`, the protocol in plain Swift with its own tests |
 | `tests/`, `tests_maya/` | tests that run anywhere, and benches that run inside Maya |
-| `docs/` | [install](docs/INSTALL.md) in English; [protocol](docs/PROTOCOL.md), [conventions](docs/CONVENZIONI.md), measurements and work plan in Italian |
+| `docs/` | [install](docs/INSTALL.md) and [protocol summary](docs/PROTOCOL.en.md) in English; [protocol](docs/PROTOCOL.md), [conventions](docs/CONVENZIONI.md), measurements and work plan in Italian |
 | `legacy/` | the January 2026 prototype, kept for reference and not maintained |
 
 Version 2 was written with Claude Code. The method is in the changelog: each entry says what was measured and what was not.
@@ -128,6 +146,7 @@ Version 2 was written with Claude Code. The method is in the changelog: each ent
 
 Issues and pull requests are welcome in English or Italian. Reports from other Maya versions, phones and networks help
 most. Before a pull request, run `ruff check .`, `ruff format --check .`, `mypy` and `pytest`.
+How changes are made and reviewed is in [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## License
 

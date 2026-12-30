@@ -3,6 +3,36 @@
 Una voce per commit che cambia comportamento, in testa: cosa, perche', cosa e' stato misurato, cosa resta aperto.
 «Misurato» vuol dire eseguito, con il numero in `docs/MISURE.md`; altrimenti la voce dice «scritto, non misurato».
 
+### v2 — Timecode, esportazione USD, Windows nella CI, e tre pulizie — 2026-12-30
+
+**Cosa.** (1) Cambio del codice e abbinamento sotto lo stesso lock (`receiver.expected_token`, `_handle`,
+`_is_paired`). (2) `latency_ms` chiamata per quello che e': ritardo sopra il minimo della finestra, non una
+latenza; il formato non cambia. (3) Timecode: modulo `magicam/timecode.py` e, allo stop, fotogrammi, fps ed
+etichetta SMPTE nei metadati della take; riconosciuta l'unita' `59.94df` di Maya. (4) Esportazione della take in
+USD testo, `python -m magicam.usd_export take.json shot.usda`: Python puro, nessuna dipendenza nuova. (5) La CI
+Python gira anche su `windows-latest`. (6) `CONTRIBUTING.md` e `docs/PROTOCOL.en.md`. (7) Via `AxisLocks.roll`:
+era un flag che nessuno leggeva, e toglierlo e' piu' semplice e piu' onesto che tenerlo.
+
+**Misurato.** (1) Con una corsa costruita, prima della cura: un PING col codice vecchio preso in mano mentre il
+codice cambiava restava abbinato; la stessa corsa sulle pose NON si e' riprodotta (test verde anche prima), resa
+atomica lo stesso. (2) Un ritardo fisso di 2 s da' 0, una posa 40 ms piu' tarda da' 40. (3) Risposte note
+calcolate dalla definizione a 23.976, 24, 25, 29.97 drop e non drop, 30 e 59.94 drop (fra le altre: 1800 ->
+00:01:00;02, 17982 -> 00:10:00;00, 107892 -> 01:00:00;00 in drop e 00:59:56:12 non drop); andata e ritorno ed
+etichette mai ripetute su 40000 fotogrammi per frequenza. (4) Il file riletto con un lettore scritto nei test:
+posizione, assi e direzione di sguardo uguali alla take entro 1e-6; scala, matrice trasposta, asse alto e fps
+sbagliati non passano; tre mutanti dello scrittore (scala, trasposta, focale) fanno fallire 4, 5 e 2 test.
+pytest 326 verdi, ruff e mypy puliti, Python 3.10 su Windows 11 in locale.
+
+**Non misurato.** Il file USD non e' mai stato aperto in un lettore USD (usdview, Maya, Houdini): la grammatica
+segue la documentazione, non una prova. Il timecode nei metadati non e' provato in Maya (lo stop della take col
+`maya.cmds` vero). La CI modificata non ha ancora girato: e' in coda. Niente col telefono.
+
+**Aperto.** Il timecode deriva dai fotogrammi della timeline di Maya: non e' genlock ne' sincronizzato, e lo
+dicono metadati, file USD e README. L'esportazione e' da riga di comando: nel pannello non c'e' ancora un
+pulsante. L'etichetta dell'app «Latency (PC estimate)» resta da cambiare col blocco iOS. Maya 2027 e Python piu'
+nuovi non sono nella matrice: si aggiungono dopo aver letto la versione nella documentazione di Autodesk.
+FBX: no, per ora.
+
 ### v2 — Obiettivo da Maya, abbinamento che regge le raffiche, e i resti del collegamento — 2026-12-30
 
 **Cosa.** (R5) L'obiettivo lo decide Maya: tendina «Lens: from Maya / from the phone» nel pannello, predefinito
