@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import functools
 import json
+import logging
 import math
 import os
 import re
@@ -29,9 +30,11 @@ from datetime import datetime, timezone
 from itertools import pairwise
 from pathlib import Path
 
-from magicam import PROTOCOL_VERSION, __version__
+from magicam import PROTOCOL_VERSION, __version__, timecode
 from magicam.math3d import Transform, quat_slerp, quat_to_euler_xyz_deg, vec_lerp
 from magicam.protocol import PoseMessage
+
+log = logging.getLogger("magicam.takes")
 
 TAKE_FORMAT = 2  # 2: campo `frame` (fotogramma di Maya) in coda al campione; il formato 1 si legge ancora
 TAKE_SUFFIX = ".magicam.json"
@@ -256,7 +259,32 @@ _FPS_NAMES = {
     "29.97df": 29.97,
     "47.952fps": 47.952,
     "59.94fps": 59.94,
+    "59.94df": 59.94,
 }
+
+
+def drop_frame_from_maya_time_unit(unit: str) -> bool:
+    """Maya chiama `29.97df` e `59.94df` le unita' di tempo con timecode drop-frame."""
+    return unit.strip().lower().endswith("df")
+
+
+def stamp_timecode(take: Take, fps: float, drop: bool, fallback_start: int) -> dict[str, object] | None:
+    """Scrive in `take.metadata["timecode"]` fotogrammi e timecode delle chiavi che questa take avra'.
+
+    Sono i fotogrammi della timeline di Maya (o dal Rec, se la timeline era ferma), NON un timecode di set.
+    Torna None, senza scrivere niente, se la take e' vuota o gli fps non hanno un timecode standard."""
+    keys, mode = keys_for_take(take, fps, fallback_start)
+    if not keys:
+        return None
+    try:
+        block = timecode.describe(keys[0].frame, keys[-1].frame, fps, drop)
+    except ValueError as e:
+        log.warning("take '%s': no timecode (%s)", take.name, e)
+        return None
+    block["keys"] = len(keys)
+    block["frames_from"] = mode  # «timeline» = fotogrammi visti scorrere, «tempo» = dal fotogramma del Rec
+    take.metadata["timecode"] = block
+    return block
 
 
 def fps_from_maya_time_unit(unit: str) -> float:

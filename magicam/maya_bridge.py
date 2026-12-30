@@ -36,9 +36,11 @@ from magicam.takes import (
     TakeRecorder,
     channel_curves,
     default_take_folder,
+    drop_frame_from_maya_time_unit,
     fps_from_maya_time_unit,
     keys_for_take,
     resample,
+    stamp_timecode,
 )
 
 log = logging.getLogger("magicam.maya_bridge")
@@ -473,6 +475,17 @@ class MayaCameraBridge:
             }
         )
         self.unsaved_take = take
+        try:
+            # fotogrammi e timecode delle chiavi: dalla timeline di Maya, non da un timecode di set
+            unit = str(cmds.currentUnit(q=True, time=True))
+            stamp_timecode(
+                take,
+                fps_from_maya_time_unit(unit),
+                drop_frame_from_maya_time_unit(unit),
+                fallback_start=round(float(cmds.currentTime(q=True))),
+            )
+        except Exception:  # il timecode e' un di piu': la take si salva comunque
+            log.exception("timecode of take '%s'", take.name)
         path = self.take_library().save(take)
         self.unsaved_take = None
         self.last_take_path = path
