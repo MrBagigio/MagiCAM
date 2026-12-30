@@ -39,17 +39,19 @@ def test_the_second_phone_takes_over_when_the_first_goes_silent():
     assert r.stats.other_sender == 0
 
 
-def test_same_phone_on_a_new_port_takes_over_at_once():
-    # l'app riavviata apre una connessione nuova: stesso IP, porta diversa
+def test_same_phone_on_a_new_port_takes_over_without_waiting_for_the_long_silence():
+    # l'app riavviata apre una connessione nuova: stesso IP, porta diversa. Subentra dopo STALE_AFTER_S di
+    # silenzio della porta vecchia, non dopo i PAIR_TTL_S che servono a un altro telefono.
     r = Receiver(port=0, expected_token=TOKEN)
     paired(r, A, 0.0)
     for i in range(10):
         r._handle(pose(1000 + i, 50.0 + i / 60.0), A, 0.1 + i / 60.0)
     a2 = (A[0], A[1] + 1)
-    paired(r, a2, 0.4)
+    paired(r, a2, 1.0)
     for i in range(10):
-        r._handle(pose(i, 51.0 + i / 60.0), a2, 0.4 + i / 60.0)
+        r._handle(pose(i, 51.0 + i / 60.0), a2, 1.0 + i / 60.0)
     assert r.stats.received == 20 and r.stats.reordered == 0 and r.stats.lost == 0
+    assert r.stats.takeovers == 1 and PAIR_TTL_S > 1.0
 
 
 def test_guessing_the_code_is_slowed_down():

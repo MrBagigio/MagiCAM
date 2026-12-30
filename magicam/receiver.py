@@ -316,10 +316,12 @@ class Receiver:
         if active is not None and addr != active:
             # Un solo telefono muove la camera. MISURATO prima della cura (test E): due telefoni abbinati con seq
             # vicini: il secondo scavalcava il primo (1 posa dal primo, 100 dal secondo, 99 del primo «reordered»).
-            # Stesso IP, porta nuova = la stessa app riaperta: subentra subito. Un altro IP subentra solo quando
-            # il primo tace da PAIR_TTL_S.
-            silent = st.last_recv_mono is None or now - st.last_recv_mono > PAIR_TTL_S
-            if addr[0] != active[0] and not silent:
+            # Si subentra solo a un telefono che tace: da STALE_AFTER_S se e' lo stesso IP su una porta nuova (la
+            # stessa app riaperta), da PAIR_TTL_S se e' un altro IP. MISURATO prima della cura (test I): senza
+            # l'attesa due porte dello stesso IP si scambiavano il posto a ogni pacchetto, 199 volte su 200 pose.
+            quiet_for = None if st.last_recv_mono is None else now - st.last_recv_mono
+            needed = STALE_AFTER_S if addr[0] == active[0] else PAIR_TTL_S
+            if quiet_for is not None and quiet_for <= needed:
                 st.other_sender += 1
                 return
             st.takeovers += 1
