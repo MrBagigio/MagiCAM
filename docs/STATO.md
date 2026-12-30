@@ -6,8 +6,8 @@ Com'e' adesso, non com'e' andata: la storia sta nel `CHANGELOG.md` (ultime voci 
 ## Dove siamo
 
 - Ramo di lavoro `punto1/english-ui-install-compat`, worktree `MagiCAM-punto1` accanto alla cartella principale.
-- Su GitHub (`master`, ramo predefinito, repo pubblico con licenza MIT) c'e' fino al blocco 2. Il blocco 4 e la
-  correzione del drop-frame sono commit locali sul ramo: li rilegge e li pubblica la chat «MagicCAM GitHub project».
+- Su GitHub (`master`, ramo predefinito, repo pubblico con licenza MIT) ci sono i blocchi 1, 2 e 4, compresa la
+  correzione del drop-frame. Il blocco 3 (iOS) non e' cominciato.
 - In locale: pytest 330 verdi, ruff e mypy puliti, Python 3.10 su Windows 11.
 - La CI su GitHub e' in coda da ore, nessun job preso da un runner. La causa non si sa: si vede solo dalle
   impostazioni dell'account (Billing, Actions). Finche' non e' verde: niente release, niente `.ipa`, niente Swift.
