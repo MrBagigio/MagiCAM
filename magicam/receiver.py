@@ -142,10 +142,12 @@ class Receiver:
     def expected_token(self, token: int | None) -> None:
         # Un codice nuovo sgancia tutti. MISURATO prima della cura (test H): chi era abbinato col codice vecchio
         # continuava a muovere la camera finche' il suo abbinamento non scadeva da solo.
-        if token != self._expected_token:
-            with self._lock:
+        # Codice e abbinamenti cambiano sotto lo stesso lock con cui il thread di rete li legge. MISURATO prima
+        # della cura (test K): un PING col codice vecchio arrivato in mezzo restava abbinato col codice nuovo.
+        with self._lock:
+            if token != self._expected_token:
                 self._paired.clear()
-        self._expected_token = token
+            self._expected_token = token
 
     @property
     def running(self) -> bool:
@@ -254,27 +256,27 @@ class Receiver:
             log.debug("rejected from %s: %s", addr, e)
             return
         if isinstance(msg, PoseMessage):
-            if not self._is_paired(addr, now):
+            # R6: chi e' abbinato resta abbinato finche' trasmette. MISURATO prima della cura (test H): con i
+            # PING persi per piu' di PAIR_TTL_S, 300 pose arrivate bene su 480 venivano scartate.
+            if not self._is_paired(addr, now, renew=True):
                 self.stats.unpaired += 1
                 return
-            if self.expected_token is not None:
-                # R6: chi e' abbinato resta abbinato finche' trasmette. MISURATO prima della cura (test H): con i
-                # PING persi per piu' di PAIR_TTL_S, 300 pose arrivate bene su 480 venivano scartate.
-                with self._lock:
-                    self._paired[addr] = now
             self._accept_pose(msg, addr, now)
         elif isinstance(msg, CommandMessage):
-            if self.expected_token is not None:
-                if not self._guess_allowed(addr[0], now):
-                    self.stats.throttled += 1  # in piena raffica nemmeno il codice giusto passa
-                    return
-                if msg.token != self.expected_token:
-                    self._guess_failed(addr[0], now)
-                    self.stats.rejected += 1
-                    log.warning("command %s with the wrong pairing code from %s", msg.cmd.name, addr)
-                    return
-                with self._lock:
+            with self._lock:  # confronto col codice e abbinamento insieme: il codice non cambia in mezzo
+                needs_code = self._expected_token is not None
+                throttled = needs_code and not self._guess_allowed(addr[0], now)
+                right = not needs_code or (not throttled and msg.token == self._expected_token)
+                if needs_code and right:
                     self._paired[addr] = now
+            if throttled:
+                self.stats.throttled += 1  # in piena raffica nemmeno il codice giusto passa
+                return
+            if not right:
+                self._guess_failed(addr[0], now)
+                self.stats.rejected += 1
+                log.warning("command %s with the wrong pairing code from %s", msg.cmd.name, addr)
+                return
             if msg.cmd is Command.SCALE_SET and not scale_is_valid(msg.value):
                 # MISURATO prima della cura (test C): scala 0 dalla rete fermava il ponte, take compresa
                 self.stats.rejected += 1
@@ -287,12 +289,16 @@ class Receiver:
                 self.on_command(msg, addr)
         # StatsMessage in ingresso: non previsto dal telefono, ignorato ma non contato come errore
 
-    def _is_paired(self, addr: tuple[str, int], now: float) -> bool:
-        if self.expected_token is None:
-            return True
+    def _is_paired(self, addr: tuple[str, int], now: float, renew: bool = False) -> bool:
+        """Abbinato adesso? Con `renew` l'abbinamento si rinnova nella stessa presa del lock che lo legge."""
         with self._lock:
+            if self._expected_token is None:
+                return True
             t = self._paired.get(addr)
-        return t is not None and now - t <= PAIR_TTL_S
+            ok = t is not None and now - t <= PAIR_TTL_S
+            if ok and renew:
+                self._paired[addr] = now
+            return ok
 
     def _guess_tokens(self, ip: str, now: float) -> float:
         left, t = self._guesses.get(ip, (float(GUESS_BURST), now))
