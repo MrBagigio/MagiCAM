@@ -3,6 +3,18 @@
 Una voce per commit che cambia comportamento, in testa: cosa, perche', cosa e' stato misurato, cosa resta aperto.
 «Misurato» vuol dire eseguito, con il numero in `docs/MISURE.md`; altrimenti la voce dice «scritto, non misurato».
 
+### v2 — L'esportazione USD tiene il drop-frame della take — 2026-12-30
+
+**Cosa.** `usd_export` prende il drop-frame dai metadati della take quando chi esporta non lo dice e la frequenza
+e' quella della take; da riga di comando si forza con `--drop-frame` o `--no-drop-frame`. Chiederlo dove non
+esiste e' un errore detto.
+
+**Misurato.** Prima della cura: una take a 29,97 drop, esportata senza opzioni, usciva con `00:01:00:00` al
+fotogramma 1800 invece di `00:01:00;02`. Dopo: 4 test nuovi coi contrasti (take non drop e take vecchia senza
+blocco restano non drop, le due forzature, a 25 fps non si eredita). pytest 330 verdi, ruff e mypy puliti.
+
+**Non misurato.** Come nella voce sotto: il file non e' mai stato aperto in un lettore USD.
+
 ### v2 — Timecode, esportazione USD, Windows nella CI, e tre pulizie — 2026-12-30
 
 **Cosa.** (1) Cambio del codice e abbinamento sotto lo stesso lock (`receiver.expected_token`, `_handle`,

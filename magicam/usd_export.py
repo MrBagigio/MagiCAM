@@ -123,12 +123,13 @@ def export_take(
     focal_mm: float | None = None,
     aperture_mm: tuple[float, float] = DEFAULT_APERTURE_MM,
     start_frame: int | None = None,
-    drop_frame: bool = False,
+    drop_frame: bool | None = None,
 ) -> Path:
     """Scrive la take in `path` (.usda). Non sovrascrive un file che c'e' gia'.
 
     `fps`: se manca, quello della scena scritto nei metadati della take. `focal_mm`: se manca, la focale del
-    telefono campione per campione. `start_frame` forza le chiavi «a tempo» da quel fotogramma; senza, sono i
+    telefono campione per campione. `drop_frame`: se manca, quello con cui la take e' stata registrata, purche'
+    si esporti alla sua frequenza. `start_frame` forza le chiavi «a tempo» da quel fotogramma; senza, sono i
     fotogrammi che la timeline ha mostrato o, a timeline ferma, quello del Rec."""
     if fps is None:
         meta_fps = take.metadata.get("scene_fps")
@@ -142,6 +143,10 @@ def export_take(
     focal: float | list[float] = (
         focal_mm if focal_mm is not None else focal_mm_from_phone(keys, image_w, aperture_mm[0])
     )
+    if drop_frame is None:
+        drop_frame = _drop_frame_of(take, fps)
+    elif drop_frame:
+        timecode.frame_rate(fps, drop=True)  # chiesto a mano dove non esiste: errore detto, non un file muto
     try:
         block: dict[str, object] | None = timecode.describe(keys[0].frame, keys[-1].frame, fps, drop_frame)
     except ValueError:
@@ -156,6 +161,19 @@ def export_take(
     return path
 
 
+def _drop_frame_of(take: Take, fps: float) -> bool:
+    """Il drop-frame con cui la take e' stata registrata, se si esporta alla SUA frequenza.
+
+    MISURATO prima della cura (tests/test_usd_export.py): una take a 29,97 drop usciva con 00:01:00:00 al
+    fotogramma 1800 invece di 00:01:00;02. A un'altra frequenza il drop non si eredita: e' una proprieta'
+    della frequenza, non della take."""
+    block = take.metadata.get("timecode")
+    if not isinstance(block, dict) or block.get("drop_frame") is not True:
+        return False
+    take_fps = block.get("fps")
+    return isinstance(take_fps, (int, float)) and abs(float(take_fps) - fps) < 0.01
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     p = argparse.ArgumentParser(description="Export a MagiCAM take (.json) as a USD text file (.usda).")
     p.add_argument("take", type=Path, help="the take file saved by MagiCAM")
@@ -164,7 +182,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     p.add_argument("--focal-mm", type=float, help="fixed focal length; default: the phone's, per frame")
     p.add_argument("--aperture-mm", type=float, nargs=2, default=DEFAULT_APERTURE_MM, metavar=("W", "H"))
     p.add_argument("--start-frame", type=int, help="place the keys from this frame, at the frame rate")
-    p.add_argument("--drop-frame", action="store_true", help="drop-frame timecode labels (29.97 and 59.94 only)")
+    drop = p.add_mutually_exclusive_group()
+    drop.add_argument(
+        "--drop-frame",
+        dest="drop_frame",
+        action="store_true",
+        default=None,
+        help="drop-frame timecode labels (29.97 and 59.94 only); default: as the take was recorded",
+    )
+    drop.add_argument("--no-drop-frame", dest="drop_frame", action="store_false", help="non-drop labels")
     a = p.parse_args(argv)
     try:
         out = export_take(

@@ -220,3 +220,50 @@ def test_a_take_without_lens_data_needs_a_focal_length(tmp_path, capsys):
     )
     doc = read((tmp_path / "b.usda").read_text(encoding="utf-8"))
     assert doc["focal"] == 50.0 and float(doc["meta"]["timeCodesPerSecond"]) == 25.0 and len(doc["matrices"]) == 51
+
+
+# --- il drop-frame della take passa all'esportazione ----------------------------------------------------------------
+
+
+def take_at(fps: float, drop: bool | None, tmp_path, name: str):
+    """Una take di 1 s dal fotogramma 1800; `drop=None` = take vecchia, senza blocco timecode nei metadati."""
+    here = Transform((0.0, 1.6, 4.0), (0.0, 0.0, 0.0, 1.0))
+    samples = tuple(Sample(5.0 + i / 60.0, here, here, 1500.0, 1920, 1440) for i in range(61))
+    t = Take(name, samples, {"scene_fps": fps, "rec_frame": 1800.0})
+    if drop is not None:
+        from magicam.takes import stamp_timecode
+
+        assert stamp_timecode(t, fps, drop, 1) is not None
+    return save_take(t, tmp_path / f"{name}.json")
+
+
+def exported_start(tmp_path, src, *options: str) -> str:
+    out = tmp_path / f"out{len(list(tmp_path.glob('*.usda')))}.usda"
+    assert usd_export.main([str(src), str(out), *options]) == 0
+    return re.search(r'magicam_timecode_start = "([^"]+)"', out.read_text(encoding="utf-8")).group(1)  # type: ignore[union-attr]
+
+
+def test_a_drop_frame_take_exports_with_drop_frame_labels(tmp_path):
+    src = take_at(29.97, True, tmp_path, "df")
+    assert load_take(src).metadata["timecode"]["start"] == "00:01:00;02"  # type: ignore[index]
+    assert exported_start(tmp_path, src) == "00:01:00;02"
+
+
+def test_a_non_drop_take_and_an_old_take_stay_non_drop(tmp_path):
+    assert exported_start(tmp_path, take_at(29.97, False, tmp_path, "ndf")) == "00:01:00:00"
+    assert exported_start(tmp_path, take_at(29.97, None, tmp_path, "old")) == "00:01:00:00"
+
+
+def test_the_command_line_can_force_either_way(tmp_path):
+    df, ndf = take_at(29.97, True, tmp_path, "df"), take_at(29.97, False, tmp_path, "ndf")
+    assert exported_start(tmp_path, df, "--no-drop-frame") == "00:01:00:00"
+    assert exported_start(tmp_path, ndf, "--drop-frame") == "00:01:00;02"
+
+
+def test_drop_frame_is_not_inherited_when_the_rate_changes(tmp_path, capsys):
+    df = take_at(29.97, True, tmp_path, "df")
+    # a 25 fps il drop non esiste: non si eredita, e il file ha il timecode non drop di quella frequenza
+    assert exported_start(tmp_path, df, "--fps", "25") == "00:01:12:00"
+    # chiederlo a mano dove non esiste e' un errore detto, non un file senza timecode
+    assert usd_export.main([str(df), str(tmp_path / "bad.usda"), "--fps", "25", "--drop-frame"]) == 1
+    assert "drop-frame" in capsys.readouterr().err and not (tmp_path / "bad.usda").exists()
