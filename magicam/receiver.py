@@ -51,6 +51,7 @@ class Stats:
     other_sender: int = 0  # pose di un secondo telefono mentre il primo trasmette: scartate
     throttled: int = 0  # comandi non guardati perche' quell'indirizzo ha sbagliato troppi codici di fila
     takeovers: int = 0  # il telefono attivo e' cambiato (app riaperta su un'altra porta, o primo telefono zitto)
+    internal_errors: int = 0  # eccezioni mentre si trattava un pacchetto: contate, il thread continua
     conn_resets: int = 0  # Windows: risposte a una porta chiusa tornate come errore al recvfrom (ignorate)
     restarts: int = 0  # il telefono e' ripartito da capo (seq indietro, tempo del sensore avanti o lungo silenzio)
     last_seq: int | None = None
@@ -221,7 +222,15 @@ class Receiver:
                 except OSError as e:
                     self._die(f"recvfrom failed: {e}")
                     return
-                self._handle(data, addr, time.perf_counter())
+                try:
+                    self._handle(data, addr, time.perf_counter())
+                except Exception:
+                    # MISURATO prima della cura (test F): un'eccezione qui (anche nella callback dei comandi)
+                    # finiva il thread, `running` restava True e 0 pose su 10 passavano. Un pacchetto si perde,
+                    # il collegamento no. Nel log solo le prime: a 60 Hz un errore fisso lo riempirebbe.
+                    self.stats.internal_errors += 1
+                    if self.stats.internal_errors <= 3:
+                        log.exception("error while handling a packet from %s", addr)
 
     def _handle(self, data: bytes, addr: tuple[str, int], now: float) -> None:
         try:
