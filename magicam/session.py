@@ -120,7 +120,10 @@ class Session:
         self._tracking_ok = msg.tracking_ok
         gap_s = 0.0 if self._last_t is None else msg.t_sensor - self._last_t
         self._last_t = msg.t_sensor
-        if self._anchor is not None and msg.tracking_ok and ((not was_ok) or gap_s > self.gap_threshold_s):
+        # gap_s < 0: l'orologio del sensore e' tornato indietro, cioe' il telefono e' stato riavviato e il mondo
+        # ARKit e' nuovo. MISURATO prima della cura (test A): la camera saltava di 6,75 m.
+        broken = gap_s > self.gap_threshold_s or gap_s < 0.0
+        if self._anchor is not None and msg.tracking_ok and ((not was_ok) or broken):
             # il tracking e' tornato, o c'e' stato un buco: la camera riparte da dov'e', col telefono dov'e' ORA
             self._last_phone = phone
             self._reanchor_here()

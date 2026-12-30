@@ -33,6 +33,7 @@ LATENCY_WINDOW = 120  # campioni (~2 s a 60 Hz) per stimare l'offset fra orologi
 STALE_AFTER_S = 0.5  # senza pacchetti per piu' di cosi' lo stato e' «perso»
 PAIR_TTL_S = 3.0  # un abbinamento vale per cosi' tanto dopo l'ultimo comando col token
 RECENT_MAXLEN = 1024  # pose accettate in attesa del tick (~17 s a 60 Hz): la take le vuole TUTTE
+STREAM_RESET_S = 3.0  # un seq Â«vecchioÂ» dopo cosi' tanto silenzio e' un flusso nuovo (telefono riavviato)
 
 
 @dataclass
@@ -43,7 +44,9 @@ class Stats:
     rejected: int = 0  # ProtocolError o token sbagliato
     unpaired: int = 0  # pose da mittenti non abbinati (solo con expected_token)
     commands: int = 0
+    restarts: int = 0  # il telefono e' ripartito da capo (seq indietro, tempo del sensore avanti o lungo silenzio)
     last_seq: int | None = None
+    last_t_sensor: float | None = None  # t_sensor dell'ultima posa accettata
     last_recv_mono: float | None = None  # time.perf_counter() dell'ultima posa accettata
     _offsets: deque[float] = field(default_factory=lambda: deque(maxlen=LATENCY_WINDOW), repr=False)
     latency_ms: float = 0.0
@@ -60,6 +63,12 @@ class Stats:
 
     def silence_s(self, now: float) -> float | None:
         return None if self.last_recv_mono is None else now - self.last_recv_mono
+
+    def new_stream(self) -> None:
+        """Da qui le pose sono di un flusso nuovo: il seq riparte e l'offset fra orologi si ristima."""
+        self.last_seq = None
+        self.last_t_sensor = None
+        self._offsets.clear()
 
 
 class Receiver:
@@ -213,11 +222,23 @@ class Receiver:
         if st.last_seq is not None:
             gap = (msg.seq - st.last_seq) & 0xFFFFFFFF
             if gap == 0 or gap > 0x7FFFFFFF:
-                st.reordered += 1  # duplicato o vecchio: l'ultima posa resta la piu' recente
-                return
-            if gap > 1:
+                # Seq indietro: un ritardatario o l'app ripartita da 0? MISURATO prima della cura (test A): dopo
+                # 600 pose, 60 pose nuove da seq 0 erano tutte Â«reorderedÂ» e la camera restava ferma per sempre.
+                # Il tempo del sensore e' il tempo dall'accensione del telefono: va avanti anche se l'app riparte,
+                # mentre un ritardatario ce l'ha piu' vecchio. Un telefono riavviato (tempo da capo) si riconosce
+                # dal silenzio che c'e' stato.
+                newer = st.last_t_sensor is not None and msg.t_sensor > st.last_t_sensor
+                silent = st.last_recv_mono is not None and now - st.last_recv_mono > STREAM_RESET_S
+                if not (newer or silent):
+                    st.reordered += 1  # duplicato o vecchio: l'ultima posa resta la piu' recente
+                    return
+                st.restarts += 1
+                st.new_stream()
+                log.info("the phone restarted its stream (seq %d)", msg.seq)
+            elif gap > 1:
                 st.lost += gap - 1
         st.last_seq = msg.seq
+        st.last_t_sensor = msg.t_sensor
         st.received += 1
         st.last_recv_mono = now
         st.note_latency(msg.t_sensor, now)
