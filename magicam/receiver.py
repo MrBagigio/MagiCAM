@@ -310,7 +310,12 @@ class Receiver:
             log.info("active phone is now %s (was %s)", addr, active)
         if st.last_seq is not None:
             gap = (msg.seq - st.last_seq) & 0xFFFFFFFF
-            if gap == 0 or gap > 0x7FFFFFFF:
+            backward = gap == 0 or gap > 0x7FFFFFFF
+            # Seq in avanti ma tempo del sensore indietro: un ritardatario del flusso di PRIMA del riavvio.
+            # MISURATO prima della cura (test G): veniva accettato, contava 594 pose perse e la posa dopo
+            # sembrava un secondo riavvio.
+            older = st.last_t_sensor is not None and msg.t_sensor < st.last_t_sensor
+            if backward or older:
                 # Seq indietro: un ritardatario o l'app ripartita da 0? MISURATO prima della cura (test A): dopo
                 # 600 pose, 60 pose nuove da seq 0 erano tutte «reordered» e la camera restava ferma per sempre.
                 # Il tempo del sensore e' il tempo dall'accensione del telefono: va avanti anche se l'app riparte,
@@ -318,7 +323,7 @@ class Receiver:
                 # dal silenzio che c'e' stato.
                 newer = st.last_t_sensor is not None and msg.t_sensor > st.last_t_sensor
                 silent = st.last_recv_mono is not None and now - st.last_recv_mono > STREAM_RESET_S
-                if not (newer or silent):
+                if not ((backward and newer) or silent):
                     st.reordered += 1  # duplicato o vecchio: l'ultima posa resta la piu' recente
                     return
                 st.restarts += 1
