@@ -51,6 +51,7 @@ public struct StatsFlags: OptionSet, Equatable {
     public static let frozen = StatsFlags(rawValue: 2)
     public static let recording = StatsFlags(rawValue: 4)
     public static let trackingBad = StatsFlags(rawValue: 8)
+    public static let calibrateRefused = StatsFlags(rawValue: 16)
 }
 
 /// Posa del telefono nel mondo ARKit: metri, quaternione (x, y, z, w) unitario.

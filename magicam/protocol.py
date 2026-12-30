@@ -68,6 +68,7 @@ class StatsFlag(IntEnum):
     FROZEN = 2
     RECORDING = 4
     TRACKING_BAD = 8
+    CALIBRATE_REFUSED = 16  # l'ultimo Calibrate non ha fatto niente (tracking non buono, o nessuna posa)
 
 
 @dataclass(frozen=True, slots=True)

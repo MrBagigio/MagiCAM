@@ -67,7 +67,11 @@ contano (`unpaired`), un comando col token sbagliato si conta in `rejected`. Con
 | 20 | received | u32 | pose ricevute dall'avvio |
 | 24 | lost | u32 | buchi di `seq` |
 | 28 | latency_ms | f32 | stima (vedi `receiver.py`) |
-| 32 | flags | u8 | bit0 calibrato · bit1 freeze · bit2 in take · bit3 tracking non normale |
+| 32 | flags | u8 | bit0 calibrato · bit1 freeze · bit2 in take · bit3 tracking non normale · bit4 Calibrate rifiutato |
+
+Il bit4 (dal 2026-12-30) resta alzato per 3 s dopo un Calibrate che non ha fatto niente: tracking non buono, o
+nessuna posa. Un'app che non lo conosce lo ignora, perche' i flag sono un insieme di bit: la versione del protocollo
+non cambia. Il PC lo manda gia'; l'app lo decodifica ma NON lo mostra ancora (da fare con la CI iOS).
 
 Il telefono mostra SOLO questi numeri: niente contatori locali che somigliano a statistiche.
 

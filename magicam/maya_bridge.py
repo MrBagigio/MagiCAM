@@ -54,6 +54,7 @@ UNITS_PER_METER: dict[str, float] = {
 }
 
 STATS_PERIOD_S = 0.5
+CALIBRATE_REFUSAL_SHOWN_S = 3.0  # per quanto le stats dicono al telefono che il Calibrate e' stato rifiutato
 TAKES_GROUP = "magicam_takes_grp"
 TRANSFORM_CHANNELS = tuple(f"{a}{x}" for a in ("translate", "rotate") for x in "XYZ")
 INTERNAL_UNITS_PER_METER = 100.0  # Maya lavora internamente in cm: xform -matrix usa quelli
@@ -142,6 +143,7 @@ class MayaCameraBridge:
         self._applied_seq: int | None = None
         self._commands: deque[CommandMessage] = deque()
         self._last_stats_sent = 0.0
+        self._calibrate_refused_at: float | None = None
         self._stats_seq = 0
         receiver.on_command = self._queue_command  # chiamata nel thread di rete: solo accoda
 
@@ -391,6 +393,7 @@ class MayaCameraBridge:
         latest = self.receiver.latest()
         if latest is None:
             self.calibrate_refusal = "no_pose"
+            self._calibrate_refused_at = time.perf_counter()
             log.warning("calibrate: no pose from the phone")
             return False
         msg, _ = latest
@@ -398,9 +401,11 @@ class MayaCameraBridge:
             # MISURATO prima della cura (test D): si calibrava su una posa con tracking LIMITED, cioe' su una
             # posizione del telefono che ARKit stesso dichiara inaffidabile
             self.calibrate_refusal = "tracking"
+            self._calibrate_refused_at = time.perf_counter()
             log.warning("calibrate: tracking is %s, not calibrating on it", msg.tracking_state.name)
             return False
         self.calibrate_refusal = ""
+        self._calibrate_refused_at = None
         self.session.calibrate(Transform(msg.pos, msg.quat), self.camera_world())
         return True
 
@@ -654,6 +659,8 @@ class MayaCameraBridge:
             flags |= StatsFlag.RECORDING
         if s.hold is Hold.TRACKING:
             flags |= StatsFlag.TRACKING_BAD
+        if self._calibrate_refused_at is not None and now - self._calibrate_refused_at <= CALIBRATE_REFUSAL_SHOWN_S:
+            flags |= StatsFlag.CALIBRATE_REFUSED
         self._stats_seq += 1
         msg = StatsMessage(self._stats_seq, now, st.received, st.lost, st.latency_ms, flags)
         self.receiver.send_to_sender(protocol.pack_stats(msg))
