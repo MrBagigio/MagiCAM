@@ -50,6 +50,13 @@ TIP_SCALE = "0.1 = miniature, 10 = crane; changes without a jump"
 CHK_FILTER = "Jitter filter"
 CHK_LOCK_HEIGHT = "Lock height"
 CHK_LOCK_DOLLY = "Lock dolly"
+LABEL_LENS = "Lens"
+LENS_FROM_MAYA = "from Maya"
+LENS_FROM_PHONE = "from the phone"
+TIP_LENS = (
+    "from Maya: the focal length you set on the camera is kept, live and in the keys. "
+    "from the phone: it follows the iPhone's lens"
+)
 
 # --- take ---
 GROUP_TAKE = "Take"

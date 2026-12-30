@@ -54,6 +54,9 @@ UNITS_PER_METER: dict[str, float] = {
 }
 
 STATS_PERIOD_S = 0.5
+LENS_FROM_MAYA = "maya"  # R5: la focale resta quella messa in Maya (predefinito)
+LENS_FROM_PHONE = "phone"  # la focale segue quella dell'iPhone, dal vivo e nelle chiavi
+LENS_OPTION_VAR = "magicam_lens_source"  # dove la scelta resta fra una sessione di Maya e l'altra
 CALIBRATE_REFUSAL_SHOWN_S = 3.0  # per quanto le stats dicono al telefono che il Calibrate e' stato rifiutato
 TAKES_GROUP = "magicam_takes_grp"
 TRANSFORM_CHANNELS = tuple(f"{a}{x}" for a in ("translate", "rotate") for x in "XYZ")
@@ -65,6 +68,18 @@ def _cmds() -> Any:
     import maya.cmds as cmds  # import tardivo: il modulo si importa anche fuori da Maya per i test di forma
 
     return cmds
+
+
+def load_lens_source() -> str:
+    """La scelta salvata nelle preferenze di Maya; «da Maya» se non c'e' o non e' leggibile."""
+    value = _cmds().optionVar(q=LENS_OPTION_VAR)  # 0 se la optionVar non esiste
+    return LENS_FROM_PHONE if value == LENS_FROM_PHONE else LENS_FROM_MAYA
+
+
+def save_lens_source(source: str) -> None:
+    if source not in (LENS_FROM_MAYA, LENS_FROM_PHONE):
+        raise ValueError(f"lens source must be '{LENS_FROM_MAYA}' or '{LENS_FROM_PHONE}', got {source!r}")
+    _cmds().optionVar(sv=(LENS_OPTION_VAR, source))
 
 
 def units_per_meter() -> float:
@@ -106,13 +121,15 @@ class MayaCameraBridge:
         receiver: Receiver,
         camera: str,
         tick_hz: float = DEFAULT_TICK_HZ,
-        drive_lens: bool = True,
+        drive_lens: bool = False,
         on_state_changed: Callable[[], None] | None = None,
     ) -> None:
         self.session = session
         self.receiver = receiver
         self.camera = camera
         self.tick_hz = tick_hz
+        # R5. MISURATO prima della cura (test_lens_source): il ponte predefinito scriveva camShape.focalLength a
+        # ogni posa, cioe' il telefono decideva l'obiettivo e la focale scelta in Maya dal regista spariva.
         self.drive_lens = drive_lens
         self.on_state_changed = on_state_changed
         self.stats = TickStats()
@@ -186,6 +203,16 @@ class MayaCameraBridge:
             self.advertiser.stop()
             self.advertiser = None
         self.receiver.stop()
+
+    @property
+    def lens_source(self) -> str:
+        return LENS_FROM_PHONE if self.drive_lens else LENS_FROM_MAYA
+
+    @lens_source.setter
+    def lens_source(self, source: str) -> None:
+        if source not in (LENS_FROM_MAYA, LENS_FROM_PHONE):
+            raise ValueError(f"lens source must be '{LENS_FROM_MAYA}' or '{LENS_FROM_PHONE}', got {source!r}")
+        self.drive_lens = source == LENS_FROM_PHONE
 
     # --- R3: guasti -------------------------------------------------------------------------------------------
 

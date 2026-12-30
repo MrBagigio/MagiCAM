@@ -16,7 +16,13 @@ import time
 from collections import deque
 from typing import Any
 
-from magicam.maya_bridge import MayaCameraBridge
+from magicam.maya_bridge import (
+    LENS_FROM_MAYA,
+    LENS_FROM_PHONE,
+    MayaCameraBridge,
+    load_lens_source,
+    save_lens_source,
+)
 from magicam.receiver import Receiver
 from magicam.session import Session
 from magicam.ui import qt
@@ -276,6 +282,18 @@ class MagiCamPanel(QtWidgets.QDialog):  # type: ignore[misc]
         self.lock_d.toggled.connect(lambda v: setattr(self.session.locks, "dolly", bool(v)))
         grid.addWidget(self.lock_h, 2, 1)
         grid.addWidget(self.lock_d, 2, 2)
+        grid.addWidget(QtWidgets.QLabel(T.LABEL_LENS), 3, 0)
+        self.lens_combo = QtWidgets.QComboBox()
+        self.lens_combo.addItem(T.LENS_FROM_MAYA, LENS_FROM_MAYA)
+        self.lens_combo.addItem(T.LENS_FROM_PHONE, LENS_FROM_PHONE)
+        self.lens_combo.setToolTip(T.TIP_LENS)
+        try:
+            self.bridge.lens_source = load_lens_source()
+        except Exception:  # preferenze illeggibili: resta «da Maya»
+            log.exception("reading the saved lens choice")
+        self.lens_combo.setCurrentIndex(self.lens_combo.findData(self.bridge.lens_source))
+        self.lens_combo.currentIndexChanged.connect(self._set_lens_source)
+        grid.addWidget(self.lens_combo, 3, 1, 1, 2)
         lay.addWidget(box)
 
         # --- take ---
@@ -387,6 +405,14 @@ class MagiCamPanel(QtWidgets.QDialog):  # type: ignore[misc]
             bad_tracking = self.bridge.calibrate_refusal == "tracking"
             QtWidgets.QMessageBox.warning(self, T.WINDOW_TITLE, T.MSG_BAD_TRACKING if bad_tracking else T.MSG_NO_POSE)
         self.refresh()
+
+    def _set_lens_source(self, _index: int) -> None:
+        source = str(self.lens_combo.currentData())
+        self.bridge.lens_source = source
+        try:
+            save_lens_source(source)
+        except Exception:  # la scelta vale lo stesso per questa sessione
+            log.exception("saving the lens choice")
 
     def _recenter(self) -> None:
         self.session.recenter()
