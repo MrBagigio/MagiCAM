@@ -34,6 +34,9 @@ LATENCY_WINDOW = 120  # campioni (~2 s a 60 Hz) per stimare l'offset fra orologi
 STALE_AFTER_S = 0.5  # senza pacchetti per piu' di cosi' lo stato e' «perso»
 PAIR_TTL_S = 3.0  # un abbinamento vale per cosi' tanto dopo l'ultimo comando col token
 RECENT_MAXLEN = 1024  # pose accettate in attesa del tick (~17 s a 60 Hz): la take le vuole TUTTE
+GUESS_BURST = 5  # codici sbagliati che un indirizzo puo' mandare di fila prima del freno
+GUESS_REFILL_S = 2.0  # poi un tentativo ogni cosi' tanto (1 milione di codici: ~23 giorni per provarli tutti)
+GUESS_TABLE_MAX = 256  # indirizzi ricordati dal freno
 STREAM_RESET_S = 3.0  # un seq Â«vecchioÂ» dopo cosi' tanto silenzio e' un flusso nuovo (telefono riavviato)
 
 
@@ -45,6 +48,9 @@ class Stats:
     rejected: int = 0  # ProtocolError o token sbagliato
     unpaired: int = 0  # pose da mittenti non abbinati (solo con expected_token)
     commands: int = 0
+    other_sender: int = 0  # pose di un secondo telefono mentre il primo trasmette: scartate
+    throttled: int = 0  # comandi non guardati perche' quell'indirizzo ha sbagliato troppi codici di fila
+    takeovers: int = 0  # il telefono attivo e' cambiato (app riaperta su un'altra porta, o primo telefono zitto)
     conn_resets: int = 0  # Windows: risposte a una porta chiusa tornate come errore al recvfrom (ignorate)
     restarts: int = 0  # il telefono e' ripartito da capo (seq indietro, tempo del sensore avanti o lungo silenzio)
     last_seq: int | None = None
@@ -91,6 +97,8 @@ class Receiver:
         self._recent: deque[PoseMessage] = deque(maxlen=RECENT_MAXLEN)
         self._last_sender: tuple[str, int] | None = None
         self._paired: dict[tuple[str, int], float] = {}  # mittente -> perf_counter dell'ultimo token giusto
+        self._active: tuple[str, int] | None = None  # l'UNICO mittente le cui pose muovono la camera
+        self._guesses: dict[str, tuple[float, float]] = {}  # IP -> (tentativi rimasti, perf_counter dell'ultimo conto)
         self._sock: socket.socket | None = None
         self._thread: threading.Thread | None = None
         self._running = False
@@ -160,10 +168,14 @@ class Receiver:
         with self._lock:
             return [a for a, t in self._paired.items() if now - t <= PAIR_TTL_S]
 
-    def send_to_sender(self, data: bytes) -> bool:
-        """Manda un datagramma all'ultimo mittente accettato (stats per il telefono). False se nessuno."""
+    def active_sender(self) -> tuple[str, int] | None:
         with self._lock:
-            dest = self._last_sender
+            return self._active
+
+    def send_to_sender(self, data: bytes) -> bool:
+        """Manda un datagramma al telefono attivo, o a chi ha mandato l'ultimo comando se nessuno trasmette."""
+        with self._lock:
+            dest = self._active or self._last_sender
             sock = self._sock
         if dest is None or sock is None:
             return False
@@ -225,7 +237,11 @@ class Receiver:
             self._accept_pose(msg, addr, now)
         elif isinstance(msg, CommandMessage):
             if self.expected_token is not None:
+                if not self._guess_allowed(addr[0], now):
+                    self.stats.throttled += 1  # in piena raffica nemmeno il codice giusto passa
+                    return
                 if msg.token != self.expected_token:
+                    self._guess_failed(addr[0], now)
                     self.stats.rejected += 1
                     log.warning("command %s with the wrong pairing code from %s", msg.cmd.name, addr)
                     return
@@ -250,8 +266,39 @@ class Receiver:
             t = self._paired.get(addr)
         return t is not None and now - t <= PAIR_TTL_S
 
+    def _guess_tokens(self, ip: str, now: float) -> float:
+        left, t = self._guesses.get(ip, (float(GUESS_BURST), now))
+        return min(float(GUESS_BURST), left + max(0.0, now - t) / GUESS_REFILL_S)
+
+    def _guess_allowed(self, ip: str, now: float) -> bool:
+        return self._guess_tokens(ip, now) >= 1.0
+
+    def _guess_failed(self, ip: str, now: float) -> None:
+        # MISURATO prima della cura (test E): 50 codici sbagliati e poi quello giusto nello stesso istante -> abbinato
+        if ip not in self._guesses and len(self._guesses) >= GUESS_TABLE_MAX:
+            # tabella piena: via chi ha gia' recuperato tutti i tentativi, o il piu' vecchio
+            full = [k for k in self._guesses if self._guess_tokens(k, now) >= GUESS_BURST]
+            for k in full or [min(self._guesses, key=lambda k: self._guesses[k][1])]:
+                del self._guesses[k]
+        self._guesses[ip] = (self._guess_tokens(ip, now) - 1.0, now)
+
     def _accept_pose(self, msg: PoseMessage, addr: tuple[str, int], now: float) -> None:
         st = self.stats
+        active = self._active
+        if active is not None and addr != active:
+            # Un solo telefono muove la camera. MISURATO prima della cura (test E): due telefoni abbinati con seq
+            # vicini: il secondo scavalcava il primo (1 posa dal primo, 100 dal secondo, 99 del primo Â«reorderedÂ»).
+            # Stesso IP, porta nuova = la stessa app riaperta: subentra subito. Un altro IP subentra solo quando
+            # il primo tace da PAIR_TTL_S.
+            silent = st.last_recv_mono is None or now - st.last_recv_mono > PAIR_TTL_S
+            if addr[0] != active[0] and not silent:
+                st.other_sender += 1
+                return
+            st.takeovers += 1
+            st.new_stream()
+            with self._lock:
+                self._paired.pop(active, None)  # la porta di prima, se torna, deve riabbinarsi
+            log.info("active phone is now %s (was %s)", addr, active)
         if st.last_seq is not None:
             gap = (msg.seq - st.last_seq) & 0xFFFFFFFF
             if gap == 0 or gap > 0x7FFFFFFF:
@@ -279,3 +326,4 @@ class Receiver:
             self._latest = (msg, now)
             self._recent.append(msg)
             self._last_sender = addr
+            self._active = addr
