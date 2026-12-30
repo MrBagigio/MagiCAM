@@ -23,7 +23,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from magicam import protocol
-from magicam.protocol import CommandMessage, PoseMessage, ProtocolError
+from magicam.protocol import Command, CommandMessage, PoseMessage, ProtocolError
+from magicam.session import scale_is_valid
 
 log = logging.getLogger("magicam.receiver")
 
@@ -230,6 +231,11 @@ class Receiver:
                     return
                 with self._lock:
                     self._paired[addr] = now
+            if msg.cmd is Command.SCALE_SET and not scale_is_valid(msg.value):
+                # MISURATO prima della cura (test C): scala 0 dalla rete fermava il ponte, take compresa
+                self.stats.rejected += 1
+                log.warning("SCALE_SET %r from %s is out of range: ignored", msg.value, addr)
+                return
             self.stats.commands += 1
             with self._lock:
                 self._last_sender = addr

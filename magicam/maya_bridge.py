@@ -127,6 +127,7 @@ class MayaCameraBridge:
         self.rec_plays_timeline = True  # R1: Rec fa partire la timeline (tempo reale, una volta) e lo Stop la ferma
         self.rec_from_range_start = True  # R1: ... dall'inizio del range di playback
         self.fault: str | None = None  # R3: perche' il ponte si e' fermato da solo (None = nessun guasto)
+        self.rejected_commands = 0  # comandi non validi arrivati al ponte: rifiutati senza fermare niente
         self.last_error: str | None = None  # ultimo errore di una take (salvataggio, bake): lo mostra il pannello
         self.unsaved_take: Take | None = None  # take ferma ma NON salvata (errore): si puo' riprovare
         self.last_take_camera: str | None = None
@@ -368,7 +369,11 @@ class MayaCameraBridge:
         elif cmd is Command.UNFREEZE:
             self.session.unfreeze()
         elif cmd is Command.SCALE_SET:
-            self.session.set_scale(value)
+            try:
+                self.session.set_scale(value)
+            except ValueError as e:  # un valore sbagliato non ferma il ponte ne' la take
+                self.rejected_commands += 1
+                log.warning("command refused: %s", e)
         elif cmd is Command.REC_START:
             if not self.recorder.recording:
                 self.start_take()

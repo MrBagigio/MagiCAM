@@ -21,6 +21,12 @@ from magicam.protocol import PoseMessage
 log = logging.getLogger("magicam.session")
 
 DEFAULT_GAP_THRESHOLD_S = 0.5
+SCALE_MIN = 0.01  # gli stessi limiti del campo del pannello
+SCALE_MAX = 100.0
+
+
+def scale_is_valid(scale: float) -> bool:
+    return SCALE_MIN <= scale <= SCALE_MAX  # False anche per NaN
 
 
 class Hold(Enum):
@@ -98,8 +104,8 @@ class Session:
         return True
 
     def set_scale(self, scale: float) -> None:
-        if scale <= 0.0:
-            raise ValueError("scale must be > 0")
+        if not scale_is_valid(scale):
+            raise ValueError(f"scale must be between {SCALE_MIN} and {SCALE_MAX}, got {scale!r}")
         self._reanchor_here()  # cambia scala senza salto
         self.scale = scale
 
