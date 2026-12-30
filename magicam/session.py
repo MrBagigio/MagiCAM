@@ -42,7 +42,8 @@ class Hold(Enum):
 class AxisLocks:
     height: bool = False  # Y della camera fissa all'ancora
     dolly: bool = False  # XZ fissi (solo rotazione)
-    roll: bool = False  # roll azzerato (F5, qui solo il flag)
+    # Il blocco del roll non c'e': era un flag che nessuno leggeva (ne' la sessione, ne' il pannello, ne' l'app).
+    # Un interruttore che non fa niente e' una promessa falsa; tornera' insieme al codice che azzera il roll.
 
 
 @dataclass

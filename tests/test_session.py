@@ -110,3 +110,12 @@ def test_reset():
     s = session_calibrated()
     s.reset()
     assert s.hold() is Hold.NOT_CALIBRATED and s.last_camera is None
+
+
+def test_axis_locks_offer_only_what_the_session_applies():
+    # un blocco dichiarato e mai applicato e' una promessa falsa: `roll` era cosi' fino al 2026-12-30
+    from dataclasses import fields
+
+    from magicam.session import AxisLocks
+
+    assert {f.name for f in fields(AxisLocks)} == {"height", "dolly"}
