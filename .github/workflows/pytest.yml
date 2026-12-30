@@ -7,10 +7,15 @@ on:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false  # un rosso su Windows non deve nascondere l'esito su Linux, e viceversa
       matrix:
-        # 3.10 = Maya 2024, 3.11 = Maya 2025
+        # Windows perche' e' dove gira Maya per chi lo usa, e un difetto era solo li' (WSAECONNRESET sul socket
+        # UDP, tests/test_link_b_connreset.py): su Linux quel test passava anche col difetto.
+        os: [ubuntu-latest, windows-latest]
+        # 3.10 = Maya 2024, 3.11 = Maya 2025 e 2026. Altre versioni solo dopo averle lette nella documentazione
+        # di Autodesk: non si aggiunge una riga a memoria.
         python-version: ["3.10", "3.11"]
     steps:
       - uses: actions/checkout@v4
