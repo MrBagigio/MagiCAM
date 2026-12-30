@@ -39,6 +39,19 @@ campo `token` di ogni comando e di un `ping` al secondo. Il PC «abbina» l'indi
 contano (`unpaired`), un comando col token sbagliato si conta in `rejected`. Con il codice spento sul pannello
 (`expected_token = None`) chiunque sulla LAN muove la camera, come nel v1.
 
+**Regole del ricevitore (2026-12-30), provate in `tests/test_link_*.py`.**
+
+- *Un solo telefono attivo.* Muove la camera il mittente dell'ultima posa accettata. Lo stesso IP su una porta
+  nuova (l'app riaperta) subentra subito; un altro IP solo dopo `PAIR_TTL_S` di silenzio del primo. Le pose di un
+  secondo telefono intanto si contano in `other_sender`.
+- *Flusso che riparte.* Un `seq` indietro con `t_sensor` piu' avanti dell'ultimo accettato, o dopo
+  `STREAM_RESET_S` = 3 s di silenzio, e' l'app ripartita (`restarts`), non un ritardatario: il conto riparte.
+  Un `seq` indietro con `t_sensor` piu' vecchio resta scartato (`reordered`).
+- *Freno ai codici.* Dopo `GUESS_BURST` = 5 codici sbagliati di fila da un IP, un comando ogni
+  `GUESS_REFILL_S` = 2 s; gli altri non si guardano (`throttled`). Il freno e' per IP: chi falsifica l'indirizzo
+  sorgente lo aggira.
+- *Comandi non validi.* `scale_set` fuori da 0,01-100 si rifiuta (`rejected`) e non ferma niente.
+
 ## 2 — command (telefono → PC, o PC → telefono), corpo 10 byte, totale 30
 
 | offset | campo | tipo | note |

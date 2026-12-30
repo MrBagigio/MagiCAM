@@ -3,6 +3,34 @@
 Una voce per commit che cambia comportamento, in testa: cosa, perche', cosa e' stato misurato, cosa resta aperto.
 «Misurato» vuol dire eseguito, con il numero in `docs/MISURE.md`; altrimenti la voce dice «scritto, non misurato».
 
+### v2 — Il collegamento che moriva in silenzio: sei difetti dimostrati e curati — 2026-12-30
+
+**Cosa.** Sei sospetti nati dalla lettura del codice, ognuno prima dimostrato con un test rosso e poi curato, un
+commit a testa. (A) L'app che riparte da `seq` 0 col pannello aperto restava scartata per sempre: ora un `seq`
+indietro col tempo del sensore avanti, o dopo 3 s di silenzio, e' un flusso nuovo; la sessione riparte senza salto
+anche se l'orologio del sensore torna indietro. (B) Su Windows le stats mandate a una porta chiusa uccidevano il
+thread di ricezione: ora il reset si conta e si va avanti, e un thread che muore davvero lascia un guasto che il
+ponte mostra. (C) `SCALE_SET` non valido dalla rete fermava il ponte: ora si rifiuta e si conta. (D) Si calibrava
+anche col tracking non buono: ora no, con un messaggio suo. (E) Due telefoni abbinati si scavalcavano e il codice
+si poteva provare a raffica: ora un solo telefono attivo e un freno ai tentativi. (F) Un'eccezione su un pacchetto
+uccideva il thread: ora si conta e si continua. Regole scritte in `docs/PROTOCOL.md`.
+
+**Misurato.** Prima della cura, sul codice di ece479d: A 600 pose accettate su 660 e salto di 6,75 m col telefono
+riavviato; B thread morto con `running` True, 0 pose su 20 (Windows 11, loopback); C «error in the tick: scale
+must be > 0», e 1e-9 e 1e9 applicati; D `calibrate()` True su una posa LIMITED; E 1 posa dal primo telefono e 100
+dal secondo, e codice giusto accettato dopo 50 sbagliati nello stesso istante; F thread morto, 0 pose su 10. Dopo:
+21 test nuovi verdi, ognuno col suo contrasto (ritardatario vero ancora scartato, scala valida applicata, tracking
+buono calibra, altro telefono non frenato). pytest 255 verdi, ruff e mypy puliti, Python 3.10 in locale.
+
+**Non misurato.** Niente di questo in Maya ne' col telefono vero: B e F su socket veri in loopback, il resto
+chiamando il ricevitore con pacchetti costruiti; il ponte con un `maya.cmds` finto minimo. Il riavvio vero
+dell'app (porta nuova o no, tempo del sensore) non e' osservato su un iPhone. Python 3.11, macOS e Linux: li fa la
+CI, ferma in coda.
+
+**Aperto.** Il freno ai codici e' per IP e chi falsifica l'indirizzo lo aggira. Senza codice, due mittenti dallo
+stesso IP su porte diverse si rubano il posto a ogni pacchetto. Un Calibrate rifiutato partito dal telefono non
+torna al telefono come messaggio. `AxisLocks.roll` resta un flag senza effetto (blocco 3).
+
 ### v2 — Pronto da pubblicare: licenza MIT, README in inglese, nomi neutri — 2026-12-30
 
 **Cosa.** Licenza MIT (`LICENSE`, dichiarata anche in `pyproject.toml`). README riscritto in inglese: cosa fa, cosa e'
