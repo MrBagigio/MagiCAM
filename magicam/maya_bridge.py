@@ -286,6 +286,10 @@ class MayaCameraBridge:
                 # R3, MISURATO prima della cura: 59 eccezioni in 1 s, una per tick, e il pannello diceva «dal vivo»
                 self._fail(f"camera '{self.camera}' no longer exists: take saved without keys")
                 return
+            if self.receiver.fault is not None:
+                # il thread di rete si e' fermato da solo: senza questo il pannello direbbe solo Â«connessione persaÂ»
+                self._fail(f"network receiver stopped: {self.receiver.fault}", bake=True)
+                return
             self._drain_commands()
             if self._playing_take and self.recorder.recording and not cmds.play(q=True, state=True):
                 # R1: il playback e' finito (fine del range) o il regista l'ha fermato: fine della take

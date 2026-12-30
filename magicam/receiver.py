@@ -44,6 +44,7 @@ class Stats:
     rejected: int = 0  # ProtocolError o token sbagliato
     unpaired: int = 0  # pose da mittenti non abbinati (solo con expected_token)
     commands: int = 0
+    conn_resets: int = 0  # Windows: risposte a una porta chiusa tornate come errore al recvfrom (ignorate)
     restarts: int = 0  # il telefono e' ripartito da capo (seq indietro, tempo del sensore avanti o lungo silenzio)
     last_seq: int | None = None
     last_t_sensor: float | None = None  # t_sensor dell'ultima posa accettata
@@ -92,6 +93,7 @@ class Receiver:
         self._sock: socket.socket | None = None
         self._thread: threading.Thread | None = None
         self._running = False
+        self.fault: str | None = None  # perche' il thread di ricezione si e' fermato da solo (None = nessun guasto)
 
     # --- ciclo di vita ---------------------------------------------------------------------------------------
 
@@ -106,6 +108,7 @@ class Receiver:
         sock.setblocking(False)
         self.port = sock.getsockname()[1]  # utile con port=0
         self._sock = sock
+        self.fault = None
         self._running = True
         self._thread = threading.Thread(target=self._loop, name="magicam-receiver", daemon=True)
         self._thread.start()
@@ -123,6 +126,11 @@ class Receiver:
     @property
     def running(self) -> bool:
         return self._running
+
+    @property
+    def alive(self) -> bool:
+        """Il thread di ricezione sta davvero girando (running da solo non lo dice: MISURATO, test B)."""
+        return self._running and self._thread is not None and self._thread.is_alive()
 
     # --- lettura dal main thread -------------------------------------------------------------------------------
 
@@ -158,19 +166,32 @@ class Receiver:
             sock = self._sock
         if dest is None or sock is None:
             return False
-        sock.sendto(data, dest)
+        try:
+            sock.sendto(data, dest)
+        except OSError as e:  # rete giu', destinatario irraggiungibile: le stats sono un di piu'
+            log.debug("stats not sent to %s: %s", dest, e)
+            return False
         return True
 
     # --- thread ----------------------------------------------------------------------------------------------
 
+    def _die(self, reason: str) -> None:
+        """Il thread si ferma da solo: lo scrive in `fault`, cosi' chi guarda `alive` o `fault` lo vede."""
+        if self._running:
+            self.fault = reason
+            self._running = False
+            log.error("receiver stopped: %s", reason)
+
     def _loop(self) -> None:
-        sock = self._sock
-        assert sock is not None
         while self._running:
+            sock = self._sock
+            if sock is None:
+                break
             try:
                 ready, _, _ = select.select([sock], [], [], 0.05)
-            except (OSError, ValueError):
-                break  # socket chiuso da stop()
+            except (OSError, ValueError) as e:
+                self._die(f"select failed: {e}")  # con stop() _running e' gia' False e non e' un guasto
+                break
             if not ready:
                 continue
             # svuota la coda del kernel: tiene l'ultima posa, non media niente
@@ -179,7 +200,13 @@ class Receiver:
                     data, addr = sock.recvfrom(2048)
                 except BlockingIOError:
                     break
-                except OSError:
+                except ConnectionResetError:
+                    # Windows (WSAECONNRESET): le stats mandate a un telefono che ha chiuso la porta tornano qui.
+                    # MISURATO prima della cura (test B): il thread usciva, `running` restava True, 0 pose su 20.
+                    self.stats.conn_resets += 1
+                    continue
+                except OSError as e:
+                    self._die(f"recvfrom failed: {e}")
                     return
                 self._handle(data, addr, time.perf_counter())
 
