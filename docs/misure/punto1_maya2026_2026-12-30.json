@@ -1,0 +1,396 @@
+{
+ "_nota": "esito di tests_maya/punto1_english_ui_install.py; percorsi e indirizzi IP sostituiti con <repo>, <work>, <ip>",
+ "steps": [
+  {
+   "step": "drop",
+   "buttons_before": 0,
+   "returned": [
+    false,
+    false
+   ],
+   "buttons_after_first": 1,
+   "buttons_after_second": 1,
+   "button": {
+    "shelf": "Custom",
+    "annotation": "MagiCAM - virtual camera from a phone: opens the panel (connect, calibrate, takes)",
+    "command": "import sys\nroot = '<repo>'\nif root not in sys.path:\n    sys.path.insert(0, root)\nfrom magicam.ui.panel import show\nshow()\n"
+   },
+   "shelf_files": [
+    "shelf_Custom.mel",
+    "shelf_Custom.mel.bak_magicam_20261230_185853"
+   ],
+   "shelf_files_with_button": [
+    "shelf_Custom.mel"
+   ],
+   "icon_copied": true
+  },
+  {
+   "step": "panel_open",
+   "qt_binding": "PySide6",
+   "visible": true,
+   "module_file": "<repo>\\magicam\\ui\\panel.py",
+   "texts": [
+    "MagiCAM",
+    "MagiCAM",
+    "stopped",
+    "Camera",
+    "PC address",
+    "<ip>  ·  <ip>",
+    "Code",
+    "947939",
+    "Motion scale",
+    "Poses per second",
+    "—",
+    "Received",
+    "0",
+    "Lost",
+    "0",
+    "Tracking",
+    "—",
+    "Rejected",
+    "0",
+    "Not paired",
+    "0",
+    "Cost in Maya",
+    "0.00 ms (max 0.00)",
+    "Re-anchors",
+    "0",
+    "stopped · Bonjour off · not calibrated · received 0 · lost 0 · reordered 0 · rejected 0 · not paired 0 · re-anchors 0 · applied 0 Hz · tick 0.00 ms (max 0.00)",
+    "New",
+    "Look through",
+    "New",
+    "Start",
+    "Calibrate",
+    "Recenter",
+    "Freeze",
+    "● Rec",
+    "Required",
+    "Jitter filter",
+    "Lock height",
+    "Lock dolly",
+    "Rec plays the timeline (from the start, real time)",
+    "Bake keys onto a new camera on stop",
+    "Phone connection",
+    "Camera",
+    "Take",
+    "From the phone",
+    "take name (empty = date and time)",
+    "port ",
+    " ×"
+   ],
+   "tooltips": [
+    "0.1 = miniature, 10 = crane; changes without a jump",
+    "Create a MagiCAM camera 1.6 m above the ground",
+    "Holds the camera still; releasing resumes without a jump",
+    "Keys land on the frames you watched go by; the take ends with the timeline or with Stop",
+    "Look through this camera in the active viewport",
+    "Off = any phone on the network can move the camera",
+    "Restarts from the current position, without a jump",
+    "The LIVE camera the phone moves: it must have no keyframes. Each take is baked onto a new camera in the magicam_takes_grp group.",
+    "Ties the phone's pose right now to the camera's pose right now",
+    "Type it in the app, Host field (the first one is the local network)"
+   ]
+  },
+  {
+   "step": "stopped_at_open",
+   "pill": "stopped",
+   "status": "stopped · Bonjour off · not calibrated · received 0 · lost 0 · reordered 0 · rejected 0 · not paired 0 · re-anchors 0 · applied 0 Hz · tick 0.00 ms (max 0.00)",
+   "take_status": "",
+   "start_btn": "Start",
+   "freeze_btn": "Freeze",
+   "rec_btn": "● Rec",
+   "stats": {
+    "rate": "—",
+    "received": "0",
+    "lost": "0",
+    "tracking": "—",
+    "rejected": "0",
+    "unpaired": "0",
+    "tick": "0.00 ms (max 0.00)",
+    "reanchors": "0"
+   },
+   "fault": null,
+   "last_error": null
+  },
+  {
+   "step": "camera_created",
+   "camera": "magicam_live",
+   "exists": true
+  },
+  {
+   "step": "started_no_phone",
+   "pill": "waiting for the phone",
+   "status": "listening · Bonjour off · not calibrated · received 0 · lost 0 · reordered 0 · rejected 0 · not paired 0 · re-anchors 0 · applied 0 Hz · tick 0.00 ms (max 0.00)",
+   "take_status": "",
+   "start_btn": "Stop",
+   "freeze_btn": "Freeze",
+   "rec_btn": "● Rec",
+   "stats": {
+    "rate": "0.0",
+    "received": "0",
+    "lost": "0",
+    "tracking": "—",
+    "rejected": "0",
+    "unpaired": "0",
+    "tick": "0.00 ms (max 0.00)",
+    "reanchors": "0"
+   },
+   "fault": null,
+   "last_error": null
+  },
+  {
+   "step": "phone_sending_not_calibrated",
+   "pill": "connected · press Calibrate · 60 Hz",
+   "status": "listening · Bonjour off · not calibrated · received 142 · lost 0 · reordered 0 · rejected 0 · not paired 0 · re-anchors 0 · applied 0 Hz · tick 0.09 ms (max 0.33)",
+   "take_status": "",
+   "start_btn": "Stop",
+   "freeze_btn": "Freeze",
+   "rec_btn": "● Rec",
+   "stats": {
+    "rate": "60.4",
+    "received": "142",
+    "lost": "0",
+    "tracking": "normal",
+    "rejected": "0",
+    "unpaired": "0",
+    "tick": "0.09 ms (max 0.33)",
+    "reanchors": "0"
+   },
+   "fault": null,
+   "last_error": null
+  },
+  {
+   "step": "live",
+   "pill": "live · 60 Hz",
+   "status": "listening · Bonjour off · ok · received 232 · lost 0 · reordered 0 · rejected 0 · not paired 0 · re-anchors 0 · applied 59 Hz · tick 0.57 ms (max 0.57)",
+   "take_status": "",
+   "start_btn": "Stop",
+   "freeze_btn": "Freeze",
+   "rec_btn": "● Rec",
+   "stats": {
+    "rate": "59.8",
+    "received": "232",
+    "lost": "0",
+    "tracking": "normal",
+    "rejected": "0",
+    "unpaired": "0",
+    "tick": "0.57 ms (max 0.57)",
+    "reanchors": "0"
+   },
+   "fault": null,
+   "last_error": null
+  },
+  {
+   "step": "camera_moved",
+   "before": [
+    0.0,
+    160.0,
+    400.0
+   ],
+   "after": [
+    36.254983835374496,
+    160.0,
+    315.37404863180103
+   ]
+  },
+  {
+   "step": "frozen",
+   "pill": "FREEZE",
+   "status": "listening · Bonjour off · frozen · received 292 · lost 0 · reordered 0 · rejected 0 · not paired 0 · re-anchors 0 · applied 59 Hz · tick 0.09 ms (max 0.57)",
+   "take_status": "",
+   "start_btn": "Stop",
+   "freeze_btn": "Release",
+   "rec_btn": "● Rec",
+   "stats": {
+    "rate": "59.9",
+    "received": "292",
+    "lost": "0",
+    "tracking": "normal",
+    "rejected": "0",
+    "unpaired": "0",
+    "tick": "0.09 ms (max 0.57)",
+    "reanchors": "0"
+   },
+   "fault": null,
+   "last_error": null
+  },
+  {
+   "step": "released",
+   "pill": "live · 60 Hz",
+   "status": "listening · Bonjour off · ok · received 352 · lost 0 · reordered 0 · rejected 0 · not paired 0 · re-anchors 1 · applied 36 Hz · tick 0.29 ms (max 0.57)",
+   "take_status": "",
+   "start_btn": "Stop",
+   "freeze_btn": "Freeze",
+   "rec_btn": "● Rec",
+   "stats": {
+    "rate": "59.9",
+    "received": "352",
+    "lost": "0",
+    "tracking": "normal",
+    "rejected": "0",
+    "unpaired": "0",
+    "tick": "0.29 ms (max 0.57)",
+    "reanchors": "1"
+   },
+   "fault": null,
+   "last_error": null
+  },
+  {
+   "step": "recording",
+   "pill": "live · 60 Hz",
+   "status": "listening · Bonjour off · ok · received 472 · lost 0 · reordered 0 · rejected 0 · not paired 0 · re-anchors 1 · applied 59 Hz · tick 0.65 ms (max 0.81)",
+   "take_status": "recording “bench_en”…",
+   "start_btn": "Stop",
+   "freeze_btn": "Freeze",
+   "rec_btn": "■ Stop · 111",
+   "stats": {
+    "rate": "60.0",
+    "received": "472",
+    "lost": "0",
+    "tracking": "normal",
+    "rejected": "0",
+    "unpaired": "0",
+    "tick": "0.65 ms (max 0.81)",
+    "reanchors": "1"
+   },
+   "fault": null,
+   "last_error": null
+  },
+  {
+   "step": "take_saved",
+   "pill": "live · 60 Hz",
+   "status": "listening · Bonjour off · ok · received 532 · lost 0 · reordered 0 · rejected 0 · not paired 0 · re-anchors 1 · applied 59 Hz · tick 0.32 ms (max 0.81)",
+   "take_status": "saved: <work>\\takes\\bench_en.magicam.json · 48 keys from the frame where Rec was pressed on bench_en_cam",
+   "start_btn": "Stop",
+   "freeze_btn": "Freeze",
+   "rec_btn": "● Rec",
+   "stats": {
+    "rate": "59.8",
+    "received": "532",
+    "lost": "0",
+    "tracking": "normal",
+    "rejected": "0",
+    "unpaired": "0",
+    "tick": "0.32 ms (max 0.81)",
+    "reanchors": "1"
+   },
+   "fault": null,
+   "last_error": null
+  },
+  {
+   "step": "take",
+   "camera": "bench_en_cam",
+   "keys_on_camera": 288,
+   "file": "<work>\\takes\\bench_en.magicam.json",
+   "file_exists": true
+  },
+  {
+   "step": "phone_silent",
+   "pill": "CONNECTION LOST · 5 s",
+   "status": "CONNECTION LOST for 4.9 s · Bonjour off · ok · received 840 · lost 0 · reordered 0 · rejected 0 · not paired 0 · re-anchors 1 · applied 59 Hz · tick 0.08 ms (max 4.34)",
+   "take_status": "saved: <work>\\takes\\bench_en.magicam.json · 48 keys from the frame where Rec was pressed on bench_en_cam",
+   "start_btn": "Stop",
+   "freeze_btn": "Freeze",
+   "rec_btn": "● Rec",
+   "stats": {
+    "rate": "0.0",
+    "received": "840",
+    "lost": "0",
+    "tracking": "normal",
+    "rejected": "0",
+    "unpaired": "0",
+    "tick": "0.08 ms (max 4.34)",
+    "reanchors": "1"
+   },
+   "fault": null,
+   "last_error": null
+  },
+  {
+   "step": "stopped_by_user",
+   "pill": "stopped",
+   "status": "stopped · Bonjour off · ok · received 840 · lost 0 · reordered 0 · rejected 0 · not paired 0 · re-anchors 1 · applied 59 Hz · tick 0.08 ms (max 4.34)",
+   "take_status": "saved: <work>\\takes\\bench_en.magicam.json · 48 keys from the frame where Rec was pressed on bench_en_cam",
+   "start_btn": "Start",
+   "freeze_btn": "Freeze",
+   "rec_btn": "● Rec",
+   "stats": {
+    "rate": "—",
+    "received": "840",
+    "lost": "0",
+    "tracking": "normal",
+    "rejected": "0",
+    "unpaired": "0",
+    "tick": "0.08 ms (max 4.34)",
+    "reanchors": "1"
+   },
+   "fault": null,
+   "last_error": null
+  },
+  {
+   "step": "restarted",
+   "pill": "CONNECTION LOST · 7 s",
+   "status": "CONNECTION LOST for 6.9 s · Bonjour off · ok · received 840 · lost 0 · reordered 0 · rejected 0 · not paired 0 · re-anchors 1 · applied 59 Hz · tick 0.09 ms (max 4.34)",
+   "take_status": "saved: <work>\\takes\\bench_en.magicam.json · 48 keys from the frame where Rec was pressed on bench_en_cam",
+   "start_btn": "Stop",
+   "freeze_btn": "Freeze",
+   "rec_btn": "● Rec",
+   "stats": {
+    "rate": "0.0",
+    "received": "840",
+    "lost": "0",
+    "tracking": "normal",
+    "rejected": "0",
+    "unpaired": "0",
+    "tick": "0.09 ms (max 4.34)",
+    "reanchors": "1"
+   },
+   "fault": null,
+   "last_error": null
+  },
+  {
+   "step": "camera_deleted",
+   "pill": "STOPPED: camera 'magicam_live' no longer exists: take saved without keys",
+   "status": "STOPPED: camera 'magicam_live' no longer exists: take saved without keys · Bonjour off · ok · received 840 · lost 0 · reordered 0 · rejected 0 · not paired 0 · re-anchors 1 · applied 59 Hz · tick 1.35 ms (max 4.34)",
+   "take_status": "saved: <work>\\takes\\bench_en.magicam.json · 48 keys from the frame where Rec was pressed on bench_en_cam",
+   "start_btn": "Start",
+   "freeze_btn": "Freeze",
+   "rec_btn": "● Rec",
+   "stats": {
+    "rate": "—",
+    "received": "840",
+    "lost": "0",
+    "tracking": "normal",
+    "rejected": "0",
+    "unpaired": "0",
+    "tick": "1.35 ms (max 4.34)",
+    "reanchors": "1"
+   },
+   "fault": "camera 'magicam_live' no longer exists: take saved without keys",
+   "last_error": null
+  }
+ ],
+ "errors": [],
+ "dialogs": [
+  {
+   "message": "MagiCAM is installed: press the MagiCAM button on the 'Custom' shelf to open the panel.\n\nIt runs from:\n<repo>\nKeep that folder where it is.",
+   "icon": null
+  },
+  {
+   "message": "MagiCAM is installed: press the MagiCAM button on the 'Custom' shelf to open the panel.\n\nIt runs from:\n<repo>\nKeep that folder where it is.",
+   "icon": null
+  }
+ ],
+ "message_boxes": [
+  {
+   "kind": "warning",
+   "message": "No pose from the phone yet: press Start in the app and try again."
+  }
+ ],
+ "maya": "2026",
+ "maya_api": 20260200,
+ "python": "3.11.9",
+ "os": "win64",
+ "repo": "<repo>",
+ "prefs": "<work>/prefs/",
+ "finished": "all steps"
+}

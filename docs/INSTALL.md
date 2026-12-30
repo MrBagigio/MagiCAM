@@ -6,11 +6,11 @@ MagiCAM has two parts: a panel inside Autodesk Maya and an app on the iPhone. Bo
 
 | | Status |
 |---|---|
-| Maya 2026 on Windows (Python 3.11, PySide6) | measured, see [`MISURE.md`](MISURE.md); the shelf button and panel were measured **before** the English texts and the drag-and-drop installer were added, and have not been re-run in Maya since |
+| Maya 2026 on Windows (Python 3.11, PySide6) | measured with a simulated phone on the same computer, see [`MISURE.md`](MISURE.md): install, panel, every status, one take |
 | Maya 2025 (Python 3.11, PySide6) | written for it, **not tested** |
 | Maya 2024 (Python 3.10, PySide2) | written for it, **not tested** |
 | Maya on macOS or Linux | **not tested** |
-| Drag-and-drop installer (`install_magicam.py`) | written, **not tested in Maya** |
+| Drag-and-drop installer (`install_magicam.py`) | measured in Maya 2026 by calling the Maya function that handles a dropped file; **not tested with an actual mouse drag** |
 | iPhone app with English texts | written; builds in CI, **not tested on a phone** |
 
 What "written for it" means: the package runs its tests on Python 3.10 and 3.11, the Qt import picks PySide6 or

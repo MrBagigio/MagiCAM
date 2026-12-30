@@ -22,19 +22,24 @@ contro l'ordine rovesciato, calibrazione contro la formula con l'ordine scambiat
 riga contro a colonna, unita'; testi del pannello stato per stato; nessuna parola italiana nei testi a video.
 
 **Misurato.** In locale, Python 3.10.11: pytest 234 verdi (116 di prima + 118), ruff e mypy puliti. Cercatore di
-italiano col contrasto: 167 stringhe con parole italiane nei sorgenti del v2 (9364089), 0 adesso.
+italiano col contrasto: 167 stringhe con parole italiane nei sorgenti del v2 (9364089), 0 adesso. **In Maya 2026**
+(Python 3.11.9, PySide6, preferenze in una cartella a parte, telefono finto a 60 Hz; riga del 30/12 in
+`docs/MISURE.md`, banco `tests_maya/punto1_english_ui_install.py`): pulsanti MagiCAM 0 prima del trascinamento, 1
+dopo, 1 dopo il secondo; pannello aperto dal Python del pulsante; spia letta in ogni stato (`stopped`, `waiting for
+the phone`, `connected · press Calibrate`, `live`, `FREEZE`, `CONNECTION LOST`, `STOPPED: camera … no longer
+exists`); take di 2 s con 48 chiavi su una camera nuova; 840 pose, 0 perse; 258 testi letti a video, 0 con parole
+italiane.
 
-**Non misurato.** Niente in Maya e niente sul telefono, per regola di questo punto. Quindi: il pannello coi testi
-nuovi non e' stato riaperto in Maya 2026 (mypy controlla nomi e firme di `text.py` usati dal pannello, non il
-disegno); il trascinamento di `install_magicam.py` e `install(None)` non sono mai girati in Maya; Maya 2024 (PySide2,
-Python 3.10) e Maya 2025: mai aperti, il test di `qt.py` usa moduli finti e prova la SCELTA, non il pannello;
-Python 3.11: lo fa la CI al push, non eseguita qui; l'app iOS: solo stringhe cambiate, build e 13 test Swift
-(8 attese di `LiveStatusTests` aggiornate) li fa la CI al push, non eseguita qui.
+**Non misurato.** Il trascinamento col mouse (il banco chiama la funzione di Maya che lo gestisce) e le finestre
+modali a video (se ne cattura il testo). Maya 2024 (PySide2, Python 3.10) e Maya 2025: mai aperti, il test di `qt.py`
+usa moduli finti e prova la SCELTA, non il pannello. Python 3.11 fuori da Maya: lo fa la CI al push, non eseguita
+qui. L'app iOS: solo stringhe cambiate, build e 13 test Swift (8 attese di `LiveStatusTests` aggiornate) li fa la CI
+al push, non eseguita qui. Niente sul telefono.
 
 **Aperto.** Il README non e' toccato in questo commit: quello nuovo in inglese sta nel lavoro non committato del
 ramo `publish/mit-license-readme`, e dice ancora «panel and app are in Italian» e i nomi italiani dei pulsanti; va
-allineato quando quel lavoro e' committato (testo pronto nella nota di consegna). Da fare col si' dell'utente: una
-apertura del pannello in Maya 2026 e una prova del trascinamento.
+allineato quando quel lavoro e' committato. Visto nel banco e non toccato: riavviando senza telefono dopo una
+sessione, la spia dice `CONNECTION LOST` contando dall'ultima posa della sessione prima.
 
 ### v2 — Regia dal vivo R4: iPhone da ripresa — 2026-10-16
 
