@@ -332,3 +332,23 @@ def test_a_replayed_hello_does_not_become_the_one_we_answer_to():
         r._seal_for(X_OTHER_IP, b"MGC2" + bytes(29)) is None
     )  # niente stats ne' mirino firmati per chi ha solo salutato
     assert r._seal_for(A, b"MGC2" + bytes(29)) is not None
+
+
+def test_the_vectors_the_swift_tests_use_are_what_python_produces():
+    """`ios/.../SigningTests.swift` ha questi stessi esadecimali: se qui cambiano, la' devono cambiare."""
+    nonce, run = bytes.fromhex("0102030405060708"), 0xCAFEF00D
+    assert signing.secret_to_text(SECRET) == "AAAQ-EAYE-AUDA-OCAJ-BIFQ-YDIO-B4"
+    assert signing.text_to_secret("AAAQ-EAYE-AUDA-OCAJ-BIFQ-YDIO-B5") == SECRET  # i bit che avanzano non si guardano
+    assert signing.static_key(SECRET, signing.PHONE_TO_PC).hex().startswith("b6b8b0cbea55039f")
+    assert signing.static_key(SECRET, signing.PC_TO_PHONE).hex().startswith("ad3e2932bfe93b4a")
+    assert signing.session_key(SECRET, signing.PC_TO_PHONE, nonce, run).hex().startswith("b94b0d0dd233e60d")
+    assert signing.pack_session(SECRET, 1, nonce, run).hex().endswith("0df0feca88206c5ce0a94cb5f594515d28475278")
+    hello = protocol.pack_command(protocol.CommandMessage(1, 2.0, Command.PING, run, 0.0))
+    assert (
+        signing.seal(signing.static_key(SECRET, signing.PHONE_TO_PC), hello)
+        .hex()
+        .endswith("4eff00e50bf0f91883f30f4c19a51cee")
+    )
+    stats = protocol.pack_stats(protocol.StatsMessage(2, 1.5, 12, 3, 0.25, 5))
+    sealed = signing.seal(signing.session_key(SECRET, signing.PC_TO_PHONE, nonce, run), stats)
+    assert sealed.hex().endswith("f5f3c46cab99e9e25beafef7e483ee1d")

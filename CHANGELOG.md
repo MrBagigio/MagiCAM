@@ -3,6 +3,15 @@
 Una voce per commit che cambia comportamento, in testa: cosa, perche', cosa e' stato misurato, cosa resta aperto.
 «Misurato» vuol dire eseguito, con il numero in `docs/MISURE.md`; altrimenti la voce dice «scritto, non misurato».
 
+### v3 — Firma: il nucleo in Swift, con gli stessi vettori di Python — 2026-12-31
+
+`MagiCAMCore/Signing.swift`: HMAC-SHA256 di CryptoKit, chiavi dei due versi, firma e verifica a tempo costante,
+messaggio di sessione, i 26 caratteri, il contenuto del QR, e `SignedSession` (saluto, numero di sessione preso
+solo se firmato, per questa corsa e piu' nuovo). `SigningTests.swift` usa gli esadecimali prodotti da
+`magicam.signing`, e un test in Python li tiene fermi dall'altro lato; HMAC contro la RFC 4231.
+L'app NON lo usa ancora: mancano il collegamento a `UDPLink`, il portachiavi, la camera per il QR e il campo
+per i 26 caratteri. Swift si compila e si prova solo nella CI.
+
 ### v3 — Firma: il QR come scelta nel pannello, e quattro limiti curati — 2026-12-31
 
 Nel pannello una tendina «6-digit code / QR key». Il codice resta il predefinito; con «QR key» ogni messaggio
