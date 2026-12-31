@@ -11,6 +11,7 @@ solo se firmato, per questa corsa e piu' nuovo). `SigningTests.swift` usa gli es
 `magicam.signing`, e un test in Python li tiene fermi dall'altro lato; HMAC contro la RFC 4231.
 L'app NON lo usa ancora: mancano il collegamento a `UDPLink`, il portachiavi, la camera per il QR e il campo
 per i 26 caratteri. Swift si compila e si prova solo nella CI.
+
 ### v3 — Firma: quattro difetti della rilettura e la prova del permesso di Windows — 2026-12-31
 
 Dimostrati col test rosso prima della cura (4 rossi su 4), poi sei mutanti, sei uccisi.
