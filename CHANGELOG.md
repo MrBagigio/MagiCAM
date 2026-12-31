@@ -3,6 +3,18 @@
 Una voce per commit che cambia comportamento, in testa: cosa, perche', cosa e' stato misurato, cosa resta aperto.
 «Misurato» vuol dire eseguito, con il numero in `docs/MISURE.md`; altrimenti la voce dice «scritto, non misurato».
 
+### v2 — Ciak: scena, numero di take, buona o scarta — 2026-12-31
+
+Nel pannello un campo «scene» e due pulsanti, Good e Discard, sull'ultima take. Con una scena scritta le take si
+chiamano `12A_T001`, `12A_T002`... (il numero lo conta la libreria, e un numero non si riusa nemmeno se la take e'
+scartata) e portano `scene` e `take_number` nei metadati; un nome scritto a mano vince, senza scena resta il nome a
+data e ora. Il giudizio va in `verdict` dentro la take: «scarta» MARCA, non sposta e non cancella niente
+(riscrittura atomica, riletta e confrontata coi campioni prima di sostituire). `TakeLibrary.entries()` da' la
+lista con scena, numero, giudizio e durata, e dice quali file non si leggono. Test rossi prima (`tests/test_slate.py`).
+
+Non misurato: il pannello in Maya. Aperto: la lista delle take non ha ancora una sua finestra nel pannello (si vede
+la riga dell'ultima); il ciak non si comanda dal telefono.
+
 ### v2 — Obiettivi dal telefono: 24, 35, 50, 85 mm — 2026-12-31
 
 Comando nuovo `lens_set` (10) e bit nuovo `lens refused` (32) nelle stats, cambiati insieme in Python e Swift con

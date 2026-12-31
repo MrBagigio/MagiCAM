@@ -529,7 +529,21 @@ def load_take(path: Path) -> Take:
     return Take(str(doc.get("name", path.stem)), samples, meta)
 
 
+VERDICTS = ("", "good", "discard")
+
+
+@dataclass(frozen=True)
+class TakeEntry:
+    path: Path
+    name: str
+    scene: str
+    take_number: int
+    verdict: str
+    duration: float
+
+
 _Paths = list[Path]  # dentro TakeLibrary `list` e' un metodo
+_Entries = list[TakeEntry]
 
 
 class TakeLibrary:
@@ -538,6 +552,7 @@ class TakeLibrary:
     def __init__(self, folder: Path) -> None:
         self.folder = folder
         self.unrecovered: _Paths = []  # diari lasciati dove sono dall'ultimo recupero
+        self.unreadable: _Paths = []  # take che l'ultima `entries()` non ha potuto leggere
 
     def list(self) -> list[Path]:
         if not self.folder.is_dir():
@@ -587,6 +602,64 @@ class TakeLibrary:
 
     def load(self, path: Path) -> Take:
         return load_take(path)
+
+    def mark(self, path: Path, verdict: str) -> None:
+        """Scrive il giudizio nei metadati della take: «good», «discard» o «» (nessuno).
+
+        «Scarta» MARCA soltanto: il file resta dov'e', con tutti i suoi campioni. Riscrittura atomica, e prima di
+        sostituire si rilegge il file nuovo e si confronta coi campioni di prima."""
+        if verdict not in VERDICTS:
+            raise ValueError(f"verdict must be one of {VERDICTS}, got {verdict!r}")
+        if path.parent != self.folder:
+            raise TakeError(f"{path} is not inside the take library {self.folder}")
+        take = load_take(path)
+        if verdict:
+            take.metadata["verdict"] = verdict
+        else:
+            take.metadata.pop("verdict", None)
+        doc = {
+            "magicam_take": TAKE_FORMAT,
+            "name": take.name,
+            "metadata": take.metadata,
+            "samples": [_sample_to_row(s) for s in take.samples],
+        }
+        tmp = path.with_name(path.name + f".tmp{os.getpid()}")
+        try:
+            with tmp.open("w", encoding="utf-8") as fh:
+                json.dump(doc, fh, separators=(",", ":"))
+                fh.flush()
+                os.fsync(fh.fileno())
+            if load_take(tmp).samples != take.samples:
+                raise TakeError(f"{path.name}: the rewritten take does not match, nothing was changed")
+            os.replace(tmp, path)
+        finally:
+            with contextlib.suppress(OSError):
+                tmp.unlink()
+
+    def entries(self) -> _Entries:
+        """Le take con scena, numero e giudizio, in ordine di scena e numero; quelle senza ciak in fondo, per nome."""
+        out: _Entries = []
+        self.unreadable = []
+        for path in self.list():
+            try:
+                take = load_take(path)
+            except TakeError:
+                self.unreadable.append(path)
+                continue
+            meta = take.metadata
+            number = meta.get("take_number")
+            out.append(
+                TakeEntry(
+                    path,
+                    take.name,
+                    str(meta.get("scene") or ""),
+                    number if isinstance(number, int) else 0,
+                    str(meta.get("verdict") or ""),
+                    take.duration,
+                )
+            )
+        out.sort(key=lambda e: (e.scene == "", e.scene, e.take_number, e.name))
+        return out
 
     def discard(self, path: Path) -> Path:
         if path.parent != self.folder:
@@ -675,3 +748,17 @@ def channel_curves(
 def iter_frames(keys: Iterable[Keyframe]) -> Iterable[int]:
     for k in keys:
         yield k.frame
+
+
+def slate_name(scene: str, number: int) -> str:
+    """Il nome di una take dal ciak: `12A_T003`. I caratteri che un file non regge diventano `_`."""
+    safe = re.sub(r"[^\w\-.]+", "_", scene).strip("_")
+    if not safe:
+        raise ValueError(f"scene name is empty: {scene!r}")
+    return f"{safe}_T{number:03d}"
+
+
+def next_take_number(library: TakeLibrary, scene: str) -> int:
+    """Il numero dopo l'ultimo gia' usato per questa scena (anche da take scartate: un numero non si riusa)."""
+    used = [e.take_number for e in library.entries() if e.scene == scene]
+    return max(used, default=0) + 1

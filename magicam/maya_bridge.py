@@ -43,7 +43,9 @@ from magicam.takes import (
     drop_frame_from_maya_time_unit,
     fps_from_maya_time_unit,
     keys_for_take,
+    next_take_number,
     resample,
+    slate_name,
     stamp_timecode,
 )
 from magicam.viewfinder import Viewfinder
@@ -205,6 +207,8 @@ class MayaCameraBridge:
         self._commands: deque[CommandMessage] = deque()
         self._last_stats_sent = 0.0
         self._calibrate_refused_at: float | None = None
+        self.slate_scene = ""  # ciak: scena scritta dal regista; vuota = take senza ciak, nome con data e ora
+        self._slate: tuple[str, int] | None = None  # scena e numero della take che si sta girando
         self.lens_preset_mm: float | None = None  # obiettivo scelto dal telefono; None = quello vero del telefono
         self._lens_refused_at: float | None = None
         self._stats_seq = 0
@@ -507,6 +511,15 @@ class MayaCameraBridge:
         if self.rec_plays_timeline:
             self._begin_playback()
         stamp = datetime.now().strftime("take_%Y%m%d_%H%M%S")
+        self._slate = None
+        scene = self.slate_scene.strip()
+        if scene and not name:  # un nome scritto a mano vince sul ciak
+            try:
+                number = next_take_number(self.take_library(), scene)
+                name = slate_name(scene, number)
+                self._slate = (scene, number)
+            except Exception:  # il ciak e' un di piu': si gira comunque, col nome a data e ora
+                log.exception("slate")
         journal = None
         try:  # la take si scrive mentre si gira: se Maya muore, al prossimo Start si ritrova
             journal = self.take_library().folder / f"{name or stamp}{JOURNAL_SUFFIX}"
@@ -529,6 +542,7 @@ class MayaCameraBridge:
                 "units_per_meter": self._unit,
                 "camera": self.camera,
                 "scale": self.session.scale,
+                **({"scene": self._slate[0], "take_number": self._slate[1]} if self._slate else {}),
             }
         )
         self.unsaved_take = take
@@ -551,6 +565,12 @@ class MayaCameraBridge:
         if self.auto_bake if bake is None else bake:
             self.last_bake_keys = self.bake_take(take)
         return path
+
+    def mark_last_take(self, verdict: str) -> None:
+        """«good», «discard» o «» sull'ultima take salvata. Scartare marca: il file resta dov'e'."""
+        if self.last_take_path is None:
+            raise RuntimeError("no take has been saved yet")
+        self.take_library().mark(self.last_take_path, verdict)
 
     def recover_takes(self) -> None:
         """Riprese interrotte da un Maya morto: diventano take. Il pannello mostra le due liste."""

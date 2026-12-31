@@ -68,6 +68,10 @@ TIP_LENS = (
 # --- take ---
 GROUP_TAKE = "Take"
 TAKE_NAME_PLACEHOLDER = "take name (empty = date and time)"
+SCENE_PLACEHOLDER = "scene (empty = no slate)"
+BTN_GOOD = "Good"
+BTN_DISCARD = "Discard"
+TIP_DISCARD = "Marks the last take as discarded. The file stays where it is."
 BTN_REC = "● Rec"
 CHK_TIMELINE = "Rec plays the timeline (from the start, real time)"
 TIP_TIMELINE = "Keys land on the frames you watched go by; the take ends with the timeline or with Stop"
@@ -213,3 +217,10 @@ def notices(
     if unrecovered:
         out.append("Could not be recovered, left in the takes folder: " + ", ".join(str(p) for p in unrecovered))
     return out
+
+
+def take_list_line(name: str, scene: str, take_number: int, verdict: str, duration_s: float) -> str:
+    """Una riga della lista delle take: scena, numero, giudizio, durata."""
+    head = f"{scene} · take {take_number}" if scene else name
+    mark = {"good": " · GOOD", "discard": " · DISCARD"}.get(verdict, "")
+    return f"{head}{mark} · {duration_s:.1f} s"

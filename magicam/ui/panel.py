@@ -322,6 +322,19 @@ class MagiCamPanel(QtWidgets.QDialog):  # type: ignore[misc]
         self.bake_chk.setChecked(True)
         self.bake_chk.toggled.connect(lambda v: setattr(self.bridge, "auto_bake", bool(v)))
         tl.addWidget(self.bake_chk, 2, 0, 1, 2)
+        # ciak: scena (il numero di take lo conta la libreria) e giudizio sull'ultima take
+        slate = QtWidgets.QHBoxLayout()
+        self.scene_edit = QtWidgets.QLineEdit()
+        self.scene_edit.setPlaceholderText(T.SCENE_PLACEHOLDER)
+        self.scene_edit.textChanged.connect(lambda v: setattr(self.bridge, "slate_scene", str(v)))
+        slate.addWidget(self.scene_edit, 1)
+        for label, verdict in ((T.BTN_GOOD, "good"), (T.BTN_DISCARD, "discard")):
+            btn = QtWidgets.QPushButton(label)
+            btn.clicked.connect(lambda _=False, v=verdict: self._mark_last(v))
+            if verdict == "discard":
+                btn.setToolTip(T.TIP_DISCARD)
+            slate.addWidget(btn)
+        tl.addLayout(slate, 4, 0, 1, 2)
         self.take_status = QtWidgets.QLabel("")
         self.take_status.setObjectName("hint")
         self.take_status.setWordWrap(True)
@@ -477,6 +490,18 @@ class MagiCamPanel(QtWidgets.QDialog):  # type: ignore[misc]
             self._showing_recording = True
             self.take_status.setText(T.recording_take(self.bridge.recorder.name))
         self.refresh()
+
+    def _mark_last(self, verdict: str) -> None:
+        try:
+            self.bridge.mark_last_take(verdict)
+        except Exception as e:  # noqa: BLE001  un giudizio non scritto non deve fermare il pannello
+            self.take_status.setText(T.take_error(str(e)))
+            return
+        entry = next((x for x in self.bridge.take_library().entries() if x.path == self.bridge.last_take_path), None)
+        if entry is not None:
+            self.take_status.setText(
+                T.take_list_line(entry.name, entry.scene, entry.take_number, entry.verdict, entry.duration)
+            )
 
     def _take_summary(self, path: Any) -> str:
         b = self.bridge
