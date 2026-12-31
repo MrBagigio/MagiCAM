@@ -60,6 +60,8 @@ class Stats:
     takeovers: int = 0  # il telefono attivo e' cambiato (app riaperta su un'altra porta, o primo telefono zitto)
     unsigned: int = 0  # col segreto impostato: pacchetti v2 non firmati (un'app di prima), rifiutati
     last_unsigned_mono: float | None = None  # quando e' arrivato l'ultimo
+    signed_without_key: int = 0  # SENZA segreto: pacchetti firmati (v3) di un telefono che ha la chiave
+    last_signed_without_key_mono: float | None = None
     bad_signature: int = 0  # firmati con una chiave che non e' la nostra, o alterati in viaggio
     replayed: int = 0  # firmati bene ma gia' visti o piu' vecchi dell'ultimo: ripetuti, o arrivati tardi
     jumps: int = 0  # pose a piu' di JUMP_SPEED_M_S dalla precedente: contate, non scartate
@@ -457,6 +459,11 @@ class Receiver:
         if self._secret is not None:
             self._handle_signed(data, addr, now)
             return
+        if data[:4] == b"MGC2" and signing.version_of(data) == signing.SIGNED_VERSION:
+            # Un telefono con la chiave mentre qui si abbina col codice. MISURATO prima della cura: finiva fra gli
+            # scartati come versione sbagliata e nessuno lo diceva; al regista il telefono non si collegava e basta.
+            self.stats.signed_without_key += 1
+            self.stats.last_signed_without_key_mono = now
         try:
             msg = protocol.unpack(data)
         except ProtocolError as e:

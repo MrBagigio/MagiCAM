@@ -370,6 +370,18 @@ class MayaCameraBridge:
         """Pacchetti non firmati rifiutati: un'app di prima che prova a collegarsi col QR acceso."""
         return self.receiver.stats.unsigned
 
+    @property
+    def keyed_phone_packets(self) -> int:
+        """Pacchetti firmati arrivati mentre si abbina col codice: un telefono che ha la chiave del QR."""
+        return self.receiver.stats.signed_without_key
+
+    def keyed_phone_trying(self, now: float | None = None) -> bool:
+        """Un telefono con la chiave sta provando ADESSO e qui c'e' il codice: i due modi non si parlano."""
+        last = self.receiver.stats.last_signed_without_key_mono
+        if self.pairing_mode != "code" or last is None:
+            return False
+        return (time.perf_counter() if now is None else now) - last <= OLD_APP_NOTICE_S
+
     def old_app_trying(self, now: float | None = None) -> bool:
         """Un'app senza chiave sta provando ADESSO: l'avviso si spegne quando smette. MISURATO prima della cura:
         il contatore non torna a zero, e un solo pacchetto lasciava l'avviso acceso per sempre."""
