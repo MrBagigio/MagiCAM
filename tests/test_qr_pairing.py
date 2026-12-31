@@ -111,6 +111,14 @@ def test_on_windows_the_file_is_not_open_to_every_user(tmp_path):
     """Letto davvero: il descrittore di sicurezza del file, in SDDL. WD = tutti, BU = utenti del PC, AU = utenti
     autenticati, AN = anonimi. Nessuna di queste voci deve PERMETTERE qualcosa."""
     path = tmp_path / "cfg" / "secret.key"
+    # La cartella si APRE a tutti prima, in lettura ed ereditabile: cosi' il contrasto non dipende dalla macchina.
+    # MISURATO nella CI: la' la cartella temporanea eredita gia' solo sistema, amministratori e utente, e un file
+    # qualunque era chiuso quanto il segreto (la prova passava anche senza la cura).
+    path.parent.mkdir()
+    opened = subprocess.run(
+        ["icacls", str(path.parent), "/grant", "*S-1-1-0:(OI)(CI)R"], capture_output=True, timeout=60
+    )
+    assert opened.returncode == 0
     secret_store.load_or_create(path)
 
     def who_may(target) -> set[str]:
@@ -151,9 +159,10 @@ def test_on_windows_the_file_is_not_open_to_every_user(tmp_path):
     for target in (path, secret_store.renew(path) and path):  # appena creato, e dopo una chiave nuova
         assert who_may(target) == {"S-1-5-18", "S-1-5-32-544", me}  # sistema, amministratori, io: nessun altro
     # contrasto: un file qualunque nella stessa cartella di prova NON e' cosi' (la lettura distingue)
-    plain = tmp_path / "plain.txt"
+    plain = path.parent / "plain.txt"
     plain.write_text("x", encoding="ascii")
-    assert who_may(plain) != {"S-1-5-18", "S-1-5-32-544", me}
+    assert "S-1-1-0" in who_may(plain)  # il file normale e' aperto a tutti, il segreto accanto no
+    assert "S-1-1-0" not in who_may(path)
 
 
 def test_the_panel_words_for_the_qr():
