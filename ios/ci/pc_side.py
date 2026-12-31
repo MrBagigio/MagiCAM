@@ -68,7 +68,7 @@ class Director:
 
     def on_command(self, msg: CommandMessage, addr: tuple[str, int]) -> None:
         now = time.perf_counter()
-        cmd = Command(msg.command)
+        cmd = Command(msg.cmd)
         if cmd not in (Command.PING, Command.VIEWFINDER):
             self.commands.append(cmd.name)
         if cmd == Command.REC_START:
@@ -87,6 +87,7 @@ class Director:
 
     def tick(self, image: tuple[bytes, int, int]) -> None:
         now = time.perf_counter()
+        self.rx.drain_recent()  # come fa il ponte: le pose si prendono, altrimenti la coda si riempie
         flags = 0
         if self.calibrated:
             flags |= StatsFlag.CALIBRATED

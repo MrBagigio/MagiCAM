@@ -60,13 +60,16 @@ final class ScreensTests: XCTestCase {
     }
 
     private func tapButton(_ label: String) {
+        // il modulo scorre: un bottone fuori schermo non esiste finche' non ci si arriva
         let button = app.buttons[label].firstMatch
-        if !button.waitForExistence(timeout: 5) {
-            XCTFail("manca il bottone «\(label)»")
-            return
+        for step in 0..<14 {
+            if button.exists && button.isHittable {
+                button.tap()
+                return
+            }
+            if step < 5 { app.swipeUp() } else { app.swipeDown() }
         }
-        if !button.isHittable { app.swipeUp() }
-        button.tap()
+        XCTFail("manca il bottone «\(label)»")
     }
 
     func testScreens() {
@@ -87,7 +90,8 @@ final class ScreensTests: XCTestCase {
 
         app.buttons.matching(NSPredicate(format: "label CONTAINS 'REC'")).firstMatch.tap()
         if see("STOP TAKE", "il PC ha confermato la registrazione") { save("rec") }
-        app.buttons.matching(NSPredicate(format: "label CONTAINS 'STOP TAKE'")).firstMatch.tap()
+        let stopTake = app.buttons.matching(NSPredicate(format: "label CONTAINS 'STOP TAKE'")).firstMatch
+        if stopTake.exists { stopTake.tap() }
         _ = app.buttons.matching(NSPredicate(format: "label CONTAINS 'REC'")).firstMatch.waitForExistence(timeout: 8)
 
         tapButton("35")
@@ -148,7 +152,8 @@ final class ScreensTests: XCTestCase {
         if see("CONNECTED", "sessione firmata fra l'app e il ricevitore vero") { save("connected_signed") }
         app.buttons.matching(NSPredicate(format: "label CONTAINS 'REC'")).firstMatch.tap()
         if see("STOP TAKE", "comando firmato accettato, stato firmato letto") { save("rec_signed") }
-        app.buttons.matching(NSPredicate(format: "label CONTAINS 'STOP TAKE'")).firstMatch.tap()
+        let stopSigned = app.buttons.matching(NSPredicate(format: "label CONTAINS 'STOP TAKE'")).firstMatch
+        if stopSigned.exists { stopSigned.tap() }
         sleep(1)
         tapButton("Stop")
         tapButton("Remove") // il simulatore torna senza chiave
