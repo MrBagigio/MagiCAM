@@ -36,6 +36,18 @@ abbinate» a meta' sessione e il banner le conta come perse: causa non trovata; 
 resta meno di meta' schermo; (5) nella build di prova «Tracking ARKit: normal» lo dice la sorgente finta.
 Mai viste: l'avviso «No signed answer from Maya» e la schermata 2,39 con le bande (non guardata).
 
+Quinto giro, dalla rilettura delle 24 schermate (cure nell'app):
+- REC CHE MENTIVA: senza uno stato fresco di Maya il pulsante diventava «STOP TAKE» per la sola richiesta. Ora
+  registra solo se lo dice Maya; se la richiesta e' in attesa il pulsante dice «REC ASKED · NO REPLY». La prova
+  lo guarda su una porta dove non ascolta nessuno. Il pulsante Freeze ha la stessa regola di prima: NON curato.
+- POSE PERSE: il PING partiva ogni 60 pose, non ogni secondo. Dimostrato sul PC (`test_hardening.py`): dopo una
+  pausa oltre i 3 s dell'abbinamento, 59 pose su 59 scartate fino al PING; col PING prima, 0. Ora il PING va
+  col tempo e prima della posa. Che nel simulatore la pausa ci sia stata davvero resta un'ipotesi: si vede dal
+  conto «unpaired» del giro finale.
+- Il banner ha altezza fissa (REC non si sposta piu' con l'avviso su due righe); la porta si scrive «9000»,
+  non «9,000»; il foglio del QR ha «Close»; la tastiera si chiude dopo «Use».
+- La prova scorre il modulo, non il centro dello schermo.
+
 Non prova: ARKit, la camera, il QR letto davvero, la rete vera, Maya e il suo ponte, un iPhone vero.
 
 ### v3 — Firma: l'app iOS prende la chiave dal QR e firma — 2026-12-31

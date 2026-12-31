@@ -9,10 +9,13 @@ import UIKit
 struct QRScannerView: UIViewControllerRepresentable {
     /// Chiamata una volta, sul thread principale, con la chiave letta da un QR di MagiCAM.
     let onKey: (Data) -> Void
+    /// Il pulsante «Close» del foglio.
+    let onClose: () -> Void
 
     func makeUIViewController(context: Context) -> ScannerController {
         let c = ScannerController()
         c.onKey = onKey
+        c.onClose = onClose
         return c
     }
 
@@ -20,6 +23,8 @@ struct QRScannerView: UIViewControllerRepresentable {
 
     final class ScannerController: UIViewController, AVCaptureMetadataOutputObjectsDelegate {
         var onKey: ((Data) -> Void)?
+        var onClose: (() -> Void)?
+        private let close = UIButton(type: .system)
         private let capture = AVCaptureSession()
         private var preview: AVCaptureVideoPreviewLayer?
         private let message = UILabel()
@@ -34,7 +39,17 @@ struct QRScannerView: UIViewControllerRepresentable {
             message.text = "Point the camera at the QR shown by the MagiCAM panel in Maya."
             message.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(message)
+            // VISTO nel simulatore: il foglio si chiudeva solo col gesto verso il basso, senza niente che lo dicesse
+            close.setTitle("Close", for: .normal)
+            close.setTitleColor(.white, for: .normal)
+            close.titleLabel?.font = .preferredFont(forTextStyle: .headline)
+            close.addTarget(self, action: #selector(closeTapped), for: .touchUpInside)
+            close.translatesAutoresizingMaskIntoConstraints = false
+            view.addSubview(close)
             NSLayoutConstraint.activate([
+                close.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 12),
+                close.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
+                close.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
                 message.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
                 message.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
                 message.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -24),
@@ -48,6 +63,10 @@ struct QRScannerView: UIViewControllerRepresentable {
                     }
                 }
             }
+        }
+
+        @objc private func closeTapped() {
+            onClose?()
         }
 
         private func startCapture() {

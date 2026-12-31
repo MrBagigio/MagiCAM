@@ -59,19 +59,22 @@ final class ScreensTests: XCTestCase {
         return found
     }
 
+    /// Il modulo che scorre (sotto banner, REC e mirino): i gesti si fanno li', non al centro dello schermo, dove
+    /// col mirino acceso c'e' l'immagine che non scorre (per questo il terzo e il quarto giro erano rossi).
+    private var form: XCUIElement {
+        let c = app.collectionViews.firstMatch
+        return c.exists ? c : app.tables.firstMatch
+    }
+
     private func tapButton(_ label: String) {
         // il modulo scorre: un bottone fuori schermo non esiste finche' non ci si arriva
         let button = app.buttons[label].firstMatch
-        for step in 0..<14 {
+        for step in 0..<18 {
             if button.exists && button.isHittable {
                 button.tap()
                 return
             }
-            // si trascina nella parte BASSA dello schermo: col mirino acceso il centro e' l'immagine, che non scorre
-            // (VISTO nel terzo giro: la prova restava in fondo al modulo e non trovava piu' i bottoni)
-            let low = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9))
-            let mid = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.68))
-            if step < 5 { low.press(forDuration: 0.05, thenDragTo: mid) } else { mid.press(forDuration: 0.05, thenDragTo: low) }
+            if step < 6 { form.swipeUp() } else { form.swipeDown() }
         }
         XCTFail("manca il bottone «\(label)»")
     }
@@ -106,26 +109,25 @@ final class ScreensTests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["Maya camera view"].waitForExistence(timeout: 8),
                       "il mirino non mostra l'immagine del PC")
         save("viewfinder_239_controls")
-        app.swipeDown()
-        app.swipeDown()
+        form.swipeDown()
+        form.swipeDown()
         save("viewfinder_239_top")
 
         // lo stato in fondo: cosa dice il simulatore di ARKit (misurato qui, la documentazione letta non lo dice)
-        app.swipeUp()
-        app.swipeUp()
-        app.swipeUp()
+        form.swipeUp()
+        form.swipeUp()
+        form.swipeUp()
         save("status_section")
-        app.swipeDown()
-        app.swipeDown()
-        app.swipeDown()
+        form.swipeDown()
+        form.swipeDown()
+        form.swipeDown()
         tapButton("Stop")
 
         // --- la chiave: QR senza camera, poi i 26 caratteri a mano ----------------------------------------------
         tapButton("Scan the QR from the Maya panel")
         allowSystemAlert()
         if see("Type the key by hand", "senza camera lo scanner deve mandare ai 26 caratteri") { save("qr_no_camera") }
-        app.swipeDown(velocity: .fast) // chiude il foglio
-        if text(containing: "Type the key by hand").exists { app.swipeDown(velocity: .fast) }
+        tapButton("Close")
 
         let field = app.textFields["or type the 26-character key"]
         if field.waitForExistence(timeout: 5) {
@@ -148,6 +150,26 @@ final class ScreensTests: XCTestCase {
         tapButton("Start")
         if see("No signed answer from Maya", "chiave senza risposta") { save("key_unanswered") }
         tapButton("Stop")
+
+        // --- nessun PC: REC non deve dire che registra ------------------------------------------------------------
+        tapButton("Remove")
+        launch(port: "9009") // qui non ascolta nessuno
+        XCTAssertTrue(app.buttons["Start"].waitForExistence(timeout: 20))
+        tapButton("Start")
+        sleep(4)
+        app.buttons.matching(NSPredicate(format: "label CONTAINS 'REC'")).firstMatch.tap()
+        if see("REC ASKED", "senza risposta di Maya il pulsante dice che ha chiesto, non che registra") {
+            save("rec_asked_no_reply")
+        }
+        XCTAssertFalse(text(containing: "STOP TAKE").exists, "senza Maya il pulsante NON deve dire STOP TAKE")
+        tapButton("Stop")
+        // la chiave di nuovo, per la sessione firmata
+        let again = app.textFields["or type the 26-character key"]
+        if again.waitForExistence(timeout: 5) {
+            again.tap()
+            again.typeText(env("MAGICAM_FAKE_KEY"))
+            tapButton("Use")
+        }
 
         // --- con la firma: la porta del ricevitore che ha la stessa chiave finta ---------------------------------
         launch(port: "9001")
