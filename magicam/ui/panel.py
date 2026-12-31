@@ -696,6 +696,7 @@ class MagiCamPanel(QtWidgets.QDialog):  # type: ignore[misc]
             recovered=[p.name for p in getattr(self.bridge, "recovered_takes", [])],
             unrecovered=[p.name for p in getattr(self.bridge, "unrecovered_takes", [])],
             old_app=self.bridge.old_app_packets if self.bridge.old_app_trying() else 0,
+            keyed_phone=self.bridge.keyed_phone_packets if self.bridge.keyed_phone_trying() else 0,
         )
         self.notice.setText("\n".join(notices))
         self.notice.setVisible(bool(notices))
