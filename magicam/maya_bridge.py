@@ -13,11 +13,10 @@ Regia dal vivo (2026-10-16, docs/VALUTAZIONE_REGIA_LIVE.md):
 
 from __future__ import annotations
 
+import ctypes
 import logging
 import math
-import os
 import secrets
-import tempfile
 import time
 from collections import deque
 from collections.abc import Callable
@@ -48,7 +47,7 @@ from magicam.takes import (
     slate_name,
     stamp_timecode,
 )
-from magicam.viewfinder import Viewfinder
+from magicam.viewfinder import MAX_IMAGE_BYTES, Shot, Viewfinder
 
 log = logging.getLogger("magicam.maya_bridge")
 
@@ -65,6 +64,7 @@ UNITS_PER_METER: dict[str, float] = {
 STATS_PERIOD_S = 0.5
 LENS_FROM_MAYA = "maya"  # R5: la focale resta quella messa in Maya (predefinito)
 LENS_FROM_PHONE = "phone"  # la focale segue quella dell'iPhone, dal vivo e nelle chiavi
+JPEG_QUALITIES = (80, 60, 40)  # la prima che sta nel limite del protocollo
 LENS_OPTION_VAR = "magicam_lens_source"  # dove la scelta resta fra una sessione di Maya e l'altra
 OLD_APP_NOTICE_S = 5.0  # l'avviso «app vecchia» resta questo tanto dopo l'ultimo pacchetto non firmato
 LENS_MM_RANGE = (8.0, 400.0)  # focali che un obiettivo vero puo' avere
@@ -93,12 +93,11 @@ def save_lens_source(source: str) -> None:
     _cmds().optionVar(sv=(LENS_OPTION_VAR, source))
 
 
-def capture_camera_view(camera: str, max_width: int) -> tuple[bytes, int, int] | None:
-    """Il JPEG di cio' che un pannello visibile mostra guardando da `camera`, largo al massimo `max_width`.
+def capture_camera_view(camera: str, max_width: int) -> Callable[[], Shot] | None:
+    """Cio' che un pannello visibile mostra guardando da `camera`: qui, nel main thread, si leggono solo i pixel.
 
-    None se nessun pannello visibile guarda da quella camera. Provato in Maya 2026 il 2026-12-31 (480x257). Usa
-    M3dView.readColorBuffer e MImage (resize, writeToFile). Passa da un file temporaneo perche' MImage non
-    sa scrivere un JPEG in memoria."""
+    Torna la funzione che ne fa un JPEG largo al massimo `max_width`, da chiamare in un altro thread: usa QImage, che
+    non tocca Maya. None se nessun pannello visibile guarda da quella camera."""
     from maya.api import OpenMaya, OpenMayaUI
 
     cmds = _cmds()
@@ -117,14 +116,30 @@ def capture_camera_view(camera: str, max_width: int) -> tuple[bytes, int, int] |
         width, height = image.getSize()
         if width <= 0 or height <= 0:
             return None
-        if width > max_width:
-            height = max(1, round(height * max_width / width))
-            width = max_width
-            image.resize(width, height, False)
-        path = Path(tempfile.gettempdir()) / f"magicam_viewfinder_{os.getpid()}.jpg"
-        image.writeToFile(str(path), "jpg")
-        return path.read_bytes(), width, height
+        rgba = ctypes.string_at(image.pixels(), width * height * 4)  # copia: `image` muore qui
+        return lambda: encode_jpeg(rgba, width, height, max_width)
     return None
+
+
+def encode_jpeg(rgba: bytes, width: int, height: int, max_width: int) -> Shot:
+    """Pixel di Maya (RGBA, prima riga in basso) -> JPEG dritto. La qualita' scende finche' l'immagine ci sta."""
+    from magicam.ui import qt
+
+    _name, core, gui, _widgets = qt.load()
+    image = gui.QImage(rgba, width, height, width * 4, gui.QImage.Format.Format_RGBX8888)
+    if width > max_width:
+        image = image.scaledToWidth(max_width, core.Qt.TransformationMode.SmoothTransformation)
+    image = image.mirrored(False, True)
+    data = b""
+    for quality in JPEG_QUALITIES:
+        buffer = core.QBuffer()
+        buffer.open(core.QIODevice.OpenModeFlag.WriteOnly)
+        if not image.save(buffer, "JPEG", quality):
+            raise RuntimeError("Qt could not write the JPEG")
+        data = bytes(buffer.data())
+        if len(data) <= MAX_IMAGE_BYTES:
+            break
+    return data, image.width(), image.height()
 
 
 def units_per_meter() -> float:

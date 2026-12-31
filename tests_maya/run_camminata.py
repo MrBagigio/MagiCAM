@@ -44,7 +44,18 @@ def walk(port: int, work: Path, name: str, wifi: str | None) -> None:
     r.phone.flush()
     log = r.phone.log
     r.phone.close()
-    say(work, name, {"rec_seen": rec, "sent": sum(log), "not_sent": len(log) - sum(log), "images": r.images})
+    say(
+        work,
+        name,
+        {
+            "rec_seen": rec,
+            "sent": sum(log),
+            "not_sent": len(log) - sum(log),
+            "images": r.images,
+            "image_size": r.phone.frame[1:] if r.phone.frame else None,
+            "images_per_s": round(r.images / r.t, 1),
+        },
+    )
 
 
 def measure(work: Path, got: dict, name: str) -> dict:
