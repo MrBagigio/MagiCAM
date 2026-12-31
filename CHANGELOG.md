@@ -3,6 +3,24 @@
 Una voce per commit che cambia comportamento, in testa: cosa, perche', cosa e' stato misurato, cosa resta aperto.
 «Misurato» vuol dire eseguito, con il numero in `docs/MISURE.md`; altrimenti la voce dice «scritto, non misurato».
 
+### v3 — La camminata intera, e le take che scattavano — 2026-12-31
+
+Traiettoria nuova `fake_phone.operator_walk` (20 s: passi, panoramica camminando, frenata, inclinazione, panoramica a
+schiaffo, accovacciata, tremore), misura `tests_maya/misura_camminata.py`, banco `tests_maya/run_camminata.py`.
+
+Bene, in Maya 2026: errore massimo 1,8 cm e 1,4 gradi con la rete buona, 2,0 e 1,4 col Wi-Fi «far»; passi all'89 % e 69 %.
+Difetto trovato e curato: ogni chiave prendeva il tempo dell'ultima posa ARRIVATA quando il fotogramma era a video,
+quindi il ritardo ballerino della rete finiva nella take. Un fotogramma avanzava fino a 1,1 cm oltre il vero (6,5 col
+Wi-Fi) su un passo di 4,6. Ora `takes.steady_anchors` tiene il passo regolare della timeline: 0,36 e 0,33 cm. Cambia
+il contratto di `test_take_timeline.py`: la chiave e' la posa di quel fotogramma entro una posa, non esatta.
+Le take gia' salvate si possono ricuocere: il file grezzo non cambia.
+
+Aperto: se Maya si blocca davvero mentre gira, la take tiene i fotogrammi visti e a 24 fps scorre piu' in fretta del
+vero (0,43 s in 14 con altri programmi pesanti accesi). Il Wi-Fi «far» toglie un terzo dei passi. Maya del banco non
+si chiude da solo in 4 corse su 7: fra i thread Python rimasti nessuno e' di MagiCAM (ci sono quelli di Flow Retopology e di
+Bifrost); che siano loro la causa e' un'ipotesi, manca il contrasto senza pannello. Ampiezze dei passi e tremore sono
+ipotesi. NON misurato: ARKit, che qui e' sempre perfetto.
+
 ### v3 — App: Freeze dice solo cio' che Maya conferma — 2026-12-31
 
 Senza una risposta fresca di Maya il pulsante diventava «Release» per la sola richiesta: diceva che la camera era ferma

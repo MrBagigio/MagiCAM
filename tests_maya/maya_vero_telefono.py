@@ -1,7 +1,8 @@
 """Punto 12, la meta' DENTRO Maya: pannello vero, camera vera, take vera. La lancia `run_maya_vero.py`.
 
 Il telefono finto sta in un altro processo e comanda lui (Calibrate, obiettivo, REC); qui si prepara, si dice a che
-fase si e' (`fase.json`) e si guarda cos'e' successo nella scena. `MAGICAM_BENCH_MODE`: "prova", "muori" o "recupera".
+fase si e' (`fase.json`) e si guarda cos'e' successo nella scena. `MAGICAM_BENCH_MODE`:
+"prova", "muori", "recupera" o "cammina".
 """
 
 import json
@@ -184,7 +185,46 @@ def s_recover():
     }
 
 
+def s_walk():
+    """Una camminata intera (`run_camminata.py`): timeline lunga, cosi' la take non finisce prima della corsa."""
+    cmds.playbackOptions(minTime=1, maxTime=720, animationStartTime=1, animationEndTime=720)
+    S["panel"].pair_chk.setChecked(False)
+    S["panel"]._toggle()
+    phase("walk", port=PORT)
+
+
+def _walk_wait(name, then):
+    p = S["panel"]
+    ses = p.bridge.session
+    if ses.calib is not None and p.bridge.recorder.recording:  # l'ancora si legge mentre gira: poi puo' cambiare
+        S["anchor"] = [list(x) for x in (ses.anchor.pos, ses.anchor.quat, ses.calib.pos, ses.calib.quat)]
+        S.setdefault("reanchors", ses.state().reanchors)
+        S["reanchors_end"] = ses.state().reanchors
+    if not phone_done(name):
+        return False
+    look(name)
+    take(f"take_{name}")
+    cam = p.bridge.last_take_camera
+    frames = cmds.keyframe(cam + ".translateX", q=True, tc=True) or []
+    R[f"walk_{name}"] = {
+        "anchor": S.pop("anchor", None),
+        "reanchors": S.pop("reanchors_end", 0) - S.pop("reanchors", 0),
+        "mode": p.bridge.last_bake_mode,
+        "keys": [[f, cmds.getAttr(cam + ".worldMatrix[0]", time=f)] for f in frames],
+    }
+    phase(then, port=PORT)
+
+
+def s_walk_good():
+    return _walk_wait("good", "walk2")
+
+
+def s_walk_far():
+    return _walk_wait("far", "end")
+
+
 STEPS = {
+    "cammina": [s_open, s_walk, s_walk_good, s_walk_far],
     "prova": [s_open, s_code, s_code_wait, s_qr, s_qr_wait, s_newkey_wait],
     "muori": [s_open, s_die, s_die_wait],
     "recupera": [s_open, s_recover],
@@ -202,6 +242,11 @@ def finish(reason):
     except Exception:  # noqa: BLE001
         R["errors"].append(traceback.format_exc())
     (WORK / f"esito_{MODE}.json").write_text(json.dumps(R, indent=1, ensure_ascii=False, default=str), "utf-8")
+    # Maya a volte non esce: se dopo 15 s e' ancora vivo, qui resta scritto dove sono fermi i suoi thread Python
+    import faulthandler
+
+    S["stacks"] = (WORK / f"fermo_{MODE}.txt").open("w", encoding="utf-8")
+    faulthandler.dump_traceback_later(15, repeat=False, file=S["stacks"], exit=False)
     cmds.evalDeferred("import maya.cmds as c; c.quit(force=True)", lowestPriority=True)
 
 

@@ -35,6 +35,7 @@ license, so each part can be read, changed and reused.
 | Simulated phone to Maya camera, same PC, delay | median 8.7 ms, 95th percentile 16.4 ms |
 | Recording on the timeline, one camera per take | measured in Maya 2026 with the simulated phone |
 | Viewfinder, lens choice, QR key and take recovery after a killed Maya | measured in Maya 2026 with the simulated phone (31 December 2026): 1 m of phone travel gives 100 cm of camera, about 8 viewfinder images per second, 0 of 1320 poses lost on the same PC |
+| Simulated 20 s handheld walk (steps, pans, tilt, crouch) recorded in Maya 2026 | camera within 2 cm and 2 degrees of the exact path, also on simulated weak Wi-Fi; the phone's own tracking error is not part of this |
 | Installer and English panel, every status and one take | measured in Maya 2026 with the simulated phone |
 
 **Not tested yet:**

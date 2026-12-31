@@ -351,6 +351,37 @@ def timeline_anchors(take: Take) -> list[tuple[float, float]]:
     return out if len(out) >= 2 else []
 
 
+STEADY_WINDOW_S = 1.0  # quanto prima e dopo un fotogramma si guarda per sapere a che passo scorreva la timeline
+
+
+def steady_anchors(anchors: Sequence[tuple[float, float]]) -> list[tuple[float, float]]:
+    """Gli stessi fotogrammi, coi tempi senza il tremolio della rete: retta locale pesata su ±`STEADY_WINDOW_S`.
+
+    Il fotogramma nasce legato all'ultima posa ARRIVATA, che e' vecchia di un tempo ogni volta diverso. MISURATO in
+    Maya 2026 (camminata a 1,1 m/s, 2026-12-31): scarto 5,6 ms rms con la rete buona e 17,7 (max 73) col Wi-Fi «far»,
+    cioe' fino a 1 e 6,5 cm di scatto fra due fotogrammi su un passo di 4,6. La timeline invece scorre regolare: la
+    retta tiene il SUO passo, qualunque sia, e un arresto vero di Maya resta dov'e' (smussato entro la finestra)."""
+    out: list[tuple[float, float]] = []
+    lo = hi = 0
+    for frame, t in anchors:
+        while anchors[lo][1] < t - STEADY_WINDOW_S:
+            lo += 1
+        while hi < len(anchors) and anchors[hi][1] <= t + STEADY_WINDOW_S:
+            hi += 1
+        near = anchors[lo:hi]
+        w = [(1.0 - (abs(x[1] - t) / (STEADY_WINDOW_S * 1.001)) ** 3) ** 3 for x in near]
+        total = sum(w)
+        mf = sum(k * x[0] for k, x in zip(w, near, strict=True)) / total
+        mt = sum(k * x[1] for k, x in zip(w, near, strict=True)) / total
+        var = sum(k * (x[0] - mf) ** 2 for k, x in zip(w, near, strict=True))
+        cov = sum(k * (x[0] - mf) * (x[1] - mt) for k, x in zip(w, near, strict=True))
+        smooth = mt + (cov / var) * (frame - mf) if var > 0.0 else t
+        if out and smooth <= out[-1][1]:
+            smooth = out[-1][1] + 1e-6  # il tempo non torna mai indietro
+        out.append((frame, smooth))
+    return out
+
+
 def resample_timeline(take: Take, anchors: Sequence[tuple[float, float]]) -> list[Keyframe]:
     """Una chiave per OGNI fotogramma intero che la timeline ha attraversato, con la posa di quando era a video.
 
@@ -381,11 +412,13 @@ def keys_for_take(take: Take, fps: float, fallback_start: int) -> tuple[list[Key
     anchors = timeline_anchors(take)
     rec = take.metadata.get("rec_frame")
     if anchors:
+        first_seen, anchors = anchors[0], steady_anchors(anchors)
         # MISURATO (banco del 2026-10-16): Rec a 0, il primo tick vede gia' 1 -> mancava la chiave del Rec. Il
         # fotogramma del Rec e' a video dal primo campione fino al primo fotogramma visto dopo.
         # Solo se il playback e' partito DAL Rec (entro 2 fotogrammi): un playback avviato a mano molto dopo
         # stirerebbe il moto sull'intervallo.
-        if isinstance(rec, (int, float)) and 0 < anchors[0][0] - rec <= 2 and take.samples[0].t < anchors[0][1]:
+        starts = isinstance(rec, (int, float)) and 0 < first_seen[0] - rec <= 2
+        if isinstance(rec, (int, float)) and starts and take.samples[0].t < anchors[0][1]:
             anchors = [(float(rec), take.samples[0].t), *anchors]
         return resample_timeline(take, anchors), "timeline"
     start = round(float(rec)) if isinstance(rec, (int, float)) else fallback_start

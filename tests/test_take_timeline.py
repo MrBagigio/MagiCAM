@@ -28,6 +28,7 @@ Y = (0.0, 1.0, 0.0)
 T0 = 500.0
 POSE_HZ = 60.0
 FPS = 24.0
+ONE_POSE_M = 0.5 / POSE_HZ  # quanto si sposta `walk` fra due pose, sull'asse piu' veloce
 
 
 def msg(i: int, t: float) -> PoseMessage:
@@ -69,10 +70,11 @@ def test_playing_timeline_keys_land_on_the_frames_the_director_saw():
     assert mode == "timeline"
     assert keys[0].frame == 1
     assert [k.frame for k in keys] == list(range(1, keys[-1].frame + 1))
-    # ogni chiave = la posa di quando QUEL fotogramma e' comparso
+    # ogni chiave = la posa di quando QUEL fotogramma e' comparso, entro una posa: dal 2026-12-31 il tempo e' quello
+    # regolare della timeline (`steady_anchors`), non quello dell'ultima posa arrivata, che tremava
     for k in keys:
         t = first_seen_t(take, k.frame)
-        assert np.allclose(k.camera.pos, walk(t - T0).pos, atol=1e-9), k.frame
+        assert np.allclose(k.camera.pos, walk(t - T0).pos, atol=ONE_POSE_M), k.frame
     # CONTRASTO: il modo di prima (testina allo Stop come primo fotogramma)
     stop_frame = take.samples[-1].frame or 0.0
     old = resample(take, FPS, round(stop_frame))
@@ -129,7 +131,7 @@ def test_frames_skipped_by_playback_still_get_a_key_between_neighbours():
     t10, t13 = first_seen_t(take, 10), first_seen_t(take, 13)
     k11 = next(k for k in keys if k.frame == 11)
     expect = t10 + (t13 - t10) / 3.0
-    assert np.allclose(k11.camera.pos, walk(expect - T0).pos, atol=1e-9)
+    assert np.allclose(k11.camera.pos, walk(expect - T0).pos, atol=ONE_POSE_M)
 
 
 def test_frames_survive_save_and_format_1_still_loads(tmp_path: Path):

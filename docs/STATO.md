@@ -29,7 +29,11 @@ Com'e' adesso, non com'e' andata: la storia sta nel `CHANGELOG.md` (ultime voci 
 
 Punto 12, 31/12, telefono finto e Maya 2026 vero (`tests_maya/run_maya_vero.py`): pannello, camera, obiettivo,
 ciak, take, mirino, QR letto dallo schermo, chiave nuova e recupero dopo un Maya ucciso. Mancano iPhone e Wi-Fi veri.
-Aperto: una volta su due Maya non si e' chiuso da solo a fine banco.
+Camminata intera (`tests_maya/run_camminata.py`): entro 2 cm e 2 gradi, scatto fra fotogrammi sotto 0,4 cm.
+Aperto: a fine banco Maya spesso non si chiude da solo (nessun thread rimasto e' di MagiCAM); se Maya si blocca mentre
+gira, la take scorre piu' in fretta del vero.
+Prossimo (chiesto dall'utente): mirino piu' fluido e grande (oggi tetto di 10 immagini al secondo e 480 pixel in
+`viewfinder.py`), app in orizzontale a tutto schermo, piu' funzioni di ARKit.
 
 Misurato in Maya 2026: installazione e pannello in ogni stato col telefono finto (30/12); collegamento con un
 iPhone vero a 30 Hz, sulla build di ottobre (16/10). Il resto e' misurato fuori da Maya, coi test.

@@ -100,6 +100,64 @@ def hand(seed: int = 0, sway_m: float = 0.01, tremor_m: float = 0.0004) -> Traje
     return f
 
 
+def _ease(t: float, start: float, end: float) -> float:
+    """Da 0 a 1 fra `start` e `end`, con velocita' e accelerazione nulle ai due capi."""
+    u = min(1.0, max(0.0, (t - start) / (end - start)))
+    return u * u * u * (u * (6.0 * u - 15.0) + 10.0)
+
+
+WALK_PHASES: dict[str, tuple[float, float]] = {
+    "still": (0.0, 6.0),
+    "start": (6.0, 7.2),
+    "walk": (7.2, 9.0),
+    "walk and pan": (9.0, 11.5),
+    "stop": (11.5, 13.0),
+    "tilt and roll": (13.0, 15.0),
+    "whip pan": (15.0, 15.8),
+    "crouch": (16.0, 17.6),
+    "end": (17.6, 20.0),
+}
+
+
+def operator_walk(seed: int = 0, speed_m_s: float = 1.1, tremor: bool = True, steps: bool = True) -> Trajectory:
+    """Un operatore che cammina con la camera in mano, 20 s: tutto insieme, non un asse alla volta (`WALK_PHASES`).
+
+    Parte, cammina coi passi (su e giu' a ogni passo, dondolio a ogni coppia di passi), gira di 90 gradi mentre
+    cammina, frena, inclina e ruota la camera, fa una panoramica a schiaffo di 90 gradi in 0,8 s, si accovaccia.
+    Le ampiezze (passo 1,9 Hz, 2 cm in verticale, 1,5 cm di lato, circa 1 grado) sono IPOTESI, non misure di una
+    persona; la posa e' sempre quella giusta, cioe' un ARKit perfetto."""
+    held = hand(seed) if tremor else (lambda _t: Transform())
+    walk_from, up, down, walk_to = 6.0, 7.2, 11.5, 13.0
+
+    def travelled(t: float) -> float:
+        # integrale della velocita': rampa morbida, costante, rampa morbida
+        def ramp(u: float) -> float:
+            return u**6 - 3.0 * u**5 + 2.5 * u**4  # primitiva di 6u^5 - 15u^4 + 10u^3
+
+        a = min(1.0, max(0.0, (t - walk_from) / (up - walk_from)))
+        b = min(1.0, max(0.0, (t - down) / (walk_to - down)))
+        cruise = min(max(t - up, 0.0), down - up)
+        return speed_m_s * ((up - walk_from) * ramp(a) + cruise + (walk_to - down) * (b - ramp(b)))
+
+    def f(t: float) -> Transform:
+        gait = (_ease(t, walk_from, up) - _ease(t, down, walk_to)) if steps else 0.0
+        step = math.tau * 1.9 * t
+        stride = step / 2.0
+        h = held(t)
+        x = 0.015 * gait * math.sin(stride)
+        y = 1.5 + 0.02 * gait * math.sin(step) - 0.45 * _ease(t, 16.0, 17.6)
+        z = -travelled(t)
+        yaw = 90.0 * _ease(t, 9.0, 11.5) - 90.0 * _ease(t, 15.0, 15.8) + 1.0 * gait * math.sin(stride + 0.4)
+        pitch = -20.0 * (_ease(t, 13.0, 13.9) - _ease(t, 14.1, 15.0)) + 0.8 * gait * math.sin(step + 0.7)
+        roll = 12.0 * (_ease(t, 13.0, 13.9) - _ease(t, 14.1, 15.0)) + 0.8 * gait * math.sin(stride)
+        q = quat_from_axis_angle((0.0, 1.0, 0.0), math.radians(yaw))
+        q = quat_mul(q, quat_from_axis_angle((1.0, 0.0, 0.0), math.radians(pitch)))
+        q = quat_mul(q, quat_from_axis_angle((0.0, 0.0, 1.0), math.radians(roll)))
+        return Transform((x + h.pos[0], y + h.pos[1], z + h.pos[2]), quat_mul(q, h.quat))
+
+    return f
+
+
 class FrameAssembler:
     """Le stesse regole di FrameAssembler.swift: solo immagini intere, niente pezzi di immagini vecchie."""
 
