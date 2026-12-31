@@ -16,10 +16,14 @@ private final class Receiver {
     private var byPeer: [[Data]] = []
     private var conns: [NWConnection] = []
 
-    init() throws {
+    /// Se c'e', risponde cosi' a ogni datagramma, come le stats del PC.
+    var reply: Data?
+
+    init(port: UInt16? = nil) throws {
         let params = NWParameters.udp
         params.requiredInterfaceType = .loopback
-        listener = try NWListener(using: params, on: .any)
+        params.allowLocalEndpointReuse = true
+        listener = try NWListener(using: params, on: port.flatMap { NWEndpoint.Port(rawValue: $0) } ?? .any)
     }
 
     func start() -> UInt16 {
@@ -49,6 +53,7 @@ private final class Receiver {
                 self.lock.lock()
                 self.byPeer[idx].append(d)
                 self.lock.unlock()
+                if let r = self.reply { conn.send(content: r, completion: .contentProcessed { _ in }) }
             }
             if error == nil { self.receive(conn, idx) }
         }
@@ -136,6 +141,87 @@ final class UDPLinkTests: XCTestCase {
         let got = rx.peers[0]
         XCTAssertFalse(Self.isPing(got[0]))
         XCTAssertEqual(got.filter(Self.isPing).count, 0, "il PING spedito prima di .ready non deve arrivare")
+    }
+
+    /// `.failed` e' definitivo per una NWConnection: senza una connessione nuova il telefono taceva fino a Stop/Start.
+    func testLinkComesBackByItselfAfterAFailure() throws {
+        let rx = try Receiver()
+        let port = rx.start()
+        defer { rx.stop() }
+        let link = UDPLink()
+        link.greeting = { Self.command(.ping, seq: 1) }
+        link.connect(host: "127.0.0.1", port: port)
+        streamPoses(link, rx, peer: 0, want: 10)
+
+        link.handle(.failed(.posix(.ENETDOWN)), from: try XCTUnwrap(link.current))
+        XCTAssertFalse(link.send(Self.pose(0)), "a link guasto il send deve scartare")
+        streamPoses(link, rx, peer: 1, want: 10)
+        link.disconnect()
+        let peers = rx.peers
+        guard peers.count == 2 else { return XCTFail("attese 2 connessioni, viste \(peers.count)") }
+        XCTAssertTrue(Self.isPing(peers[1][0]), "anche la connessione nuova comincia col PING")
+    }
+
+    /// CONTRASTO del precedente: dopo uno Stop non si riconnette nessuno.
+    func testStopAfterAFailureStaysStopped() throws {
+        let rx = try Receiver()
+        let port = rx.start()
+        defer { rx.stop() }
+        let link = UDPLink()
+        link.connect(host: "127.0.0.1", port: port)
+        streamPoses(link, rx, peer: 0, want: 10)
+        link.handle(.failed(.posix(.ENETDOWN)), from: try XCTUnwrap(link.current))
+        link.disconnect()
+        Thread.sleep(forTimeInterval: 2.5)
+        XCTAssertEqual(link.state, .idle)
+        XCTAssertNil(link.current)
+        XCTAssertEqual(rx.peers.count, 1)
+    }
+
+    /// L'app parte prima di Maya: la porta e' chiusa e il sistema risponde «connection refused». Quando Maya si
+    /// accende le sue risposte devono arrivare, senza toccare il telefono.
+    func testRepliesArriveWhenThePCStartsAfterThePhone() throws {
+        let probe = try Receiver()
+        let port = probe.start() // solo per avere un numero di porta libero
+        probe.stop()
+        Thread.sleep(forTimeInterval: 0.3)
+
+        let link = UDPLink()
+        let answered = expectation(description: "una risposta dal PC")
+        answered.assertForOverFulfill = false
+        link.onReceive = { _ in answered.fulfill() }
+        link.connect(host: "127.0.0.1", port: port)
+        func stream(_ seconds: TimeInterval) {
+            let end = Date().addingTimeInterval(seconds)
+            while Date() < end {
+                link.send(Self.pose(0))
+                usleep(5000)
+            }
+        }
+        stream(1)
+        let rx = try Receiver(port: port)
+        rx.reply = Data([1, 2, 3])
+        _ = rx.start()
+        defer { rx.stop() }
+        stream(4)
+        wait(for: [answered], timeout: 1)
+        link.disconnect()
+    }
+
+    /// La chiusura della connessione vecchia arriva in ritardo: non deve spegnere quella nuova.
+    func testLateCancelOfTheOldConnectionDoesNotStopTheNewOne() throws {
+        let rx = try Receiver()
+        let port = rx.start()
+        defer { rx.stop() }
+        let link = UDPLink()
+        link.connect(host: "127.0.0.1", port: port)
+        streamPoses(link, rx, peer: 0, want: 5)
+        let old = try XCTUnwrap(link.current)
+        link.connect(host: "127.0.0.1", port: port)
+        streamPoses(link, rx, peer: 1, want: 5)
+        link.handle(.cancelled, from: old)
+        XCTAssertEqual(link.state, .ready)
+        link.disconnect()
     }
 }
 

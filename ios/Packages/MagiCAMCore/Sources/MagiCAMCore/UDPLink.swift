@@ -50,25 +50,36 @@ public final class UDPLink {
         let conn = NWConnection(to: endpoint, using: .udp)
         conn.stateUpdateHandler = { [weak self, weak conn] st in
             guard let self = self, let conn = conn else { return }
-            switch st {
-            case .setup, .preparing:
-                self.setState(.connecting)
-            case .ready:
-                self.becomeReady(conn)
-                self.receiveLoop()
-            case .waiting(let err), .failed(let err):
-                self.setState(.failed(err.localizedDescription))
-            case .cancelled:
-                self.setState(.idle)
-            @unknown default:
-                break
-            }
+            self.handle(st, from: conn)
         }
         lock.lock()
         connection = conn
         lock.unlock()
         setState(.connecting)
         conn.start(queue: queue)
+    }
+
+    /// La connessione in uso. Interna, come `handle`: i test le passano un guasto che in loopback non capita da solo.
+    var current: NWConnection? {
+        lock.lock()
+        defer { lock.unlock() }
+        return connection
+    }
+
+    func handle(_ st: NWConnection.State, from conn: NWConnection) {
+        switch st {
+        case .setup, .preparing:
+            setState(.connecting)
+        case .ready:
+            becomeReady(conn)
+            receiveLoop()
+        case .waiting(let err), .failed(let err):
+            setState(.failed(err.localizedDescription))
+        case .cancelled:
+            setState(.idle)
+        @unknown default:
+            break
+        }
     }
 
     public func disconnect() {

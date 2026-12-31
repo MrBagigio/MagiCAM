@@ -48,6 +48,16 @@ final class LiveStatusTests: XCTestCase {
         }
     }
 
+    func testRefusedCalibrateIsShown() {
+        for f: StatsFlags in [[.calibrateRefused], [.calibrated, .calibrateRefused]] {
+            let s = eval(flags: f)
+            XCTAssertEqual(s.title, "CALIBRATE REFUSED")
+            XCTAssertEqual(s.level, .warn)
+        }
+        // con stats vecchie il rifiuto non e' piu' un fatto di adesso
+        XCTAssertEqual(eval(flags: [.calibrateRefused], age: 3.5).title, "MAYA NOT REPLYING")
+    }
+
     func testThermal() {
         XCTAssertEqual(eval(thermal: 1).level, .ok) // «fair»: normale per un telefono che lavora
         XCTAssertEqual(eval(thermal: 2).level, .warn)
