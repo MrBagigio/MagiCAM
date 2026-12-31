@@ -3,6 +3,29 @@
 Una voce per commit che cambia comportamento, in testa: cosa, perche', cosa e' stato misurato, cosa resta aperto.
 «Misurato» vuol dire eseguito, con il numero in `docs/MISURE.md`; altrimenti la voce dice «scritto, non misurato».
 
+### Punto 10 — L'app vera nel simulatore iOS, nella CI, col ricevitore Python vero — 2026-12-31
+
+Lavoro `simulator` in `ios-build.yml`: l'app (configurazione Debug) gira in un simulatore iPhone, guidata da
+una prova XCUITest (`ios/MagiCAMUITests`), e parla con `ios/ci/pc_side.py`, che usa il RICEVITORE VERO di
+`magicam` su 127.0.0.1 (porta 9000 col codice, 9001 con una chiave FINTA) e un regista di poche righe al posto
+del ponte di Maya. Le pose vengono da `FakePoseSource`, dietro `PoseSource`, compilata solo con
+`MAGICAM_UITEST` (solo Debug): la .ipa Release non la contiene. Le schermate sono l'artefatto
+`simulator-screens`.
+
+Documentazione Apple letta (isSupported, Verifying Device Support): non nomina il simulatore. Quindi si misura:
+la riga «ARKit world tracking here» nella sezione Status della build di prova, nella schermata `status_section`.
+
+Misurato nel secondo giro della CI (a8474e2): col codice 4306 pose ricevute dal ricevitore vero, comandi
+CALIBRATE, CALIBRATE, REC_START, REC_STOP, LENS_SET; con la firma 261 pose e REC_START, REC_STOP firmati,
+0 firme sbagliate, 0 ripetuti: e' la prima volta che l'app e il ricevitore si parlano, anche in v3. I 26
+caratteri scritti a mano e il portachiavi del simulatore funzionano («QR key: set»). 14 schermate.
+
+Difetto VISTO e curato: dopo «Use» la tastiera restava aperta e copriva Start e la conferma. Ora si chiude.
+Nel secondo giro mancavano, per colpa della prova: l'immagine del mirino (il regista aspettava una richiesta
+che il ricevitore tiene per se') e l'avviso «No signed answer» (Start era sotto la tastiera).
+
+Non prova: ARKit, la camera, il QR letto davvero, la rete vera, Maya e il suo ponte, un iPhone vero.
+
 ### v3 — Firma: l'app iOS prende la chiave dal QR e firma — 2026-12-31
 
 Nell'app, nella sezione Connection e solo a sessione ferma: «Scan the QR from the Maya panel» (la camera si

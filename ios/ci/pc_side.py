@@ -55,7 +55,6 @@ class Director:
         self.calibrated = False
         self.calibrate_refused_until = 0.0
         self.lens_refused_until = 0.0
-        self.wants_image_until = 0.0
         self.seq = 0
         self.frame_id = 0
         self.frames_sent = 0
@@ -82,8 +81,6 @@ class Director:
                 self.calibrate_refused_until = now + REFUSED_FOR_S  # il primo: rifiutato, per vederlo a schermo
         elif cmd == Command.LENS_SET and msg.value > 0:
             self.lens_refused_until = now + REFUSED_FOR_S
-        elif cmd == Command.VIEWFINDER:
-            self.wants_image_until = now + 3.0 if msg.value else 0.0
 
     def tick(self, image: tuple[bytes, int, int]) -> None:
         now = time.perf_counter()
@@ -102,7 +99,7 @@ class Director:
         self.rx.send_to_sender(
             protocol.pack_stats(StatsMessage(self.seq, now, st.received, st.lost, st.latency_ms, int(flags)))
         )
-        if now < self.wants_image_until:
+        if self.rx.viewfinder_target() is not None:  # la richiesta la tiene il ricevitore, non arriva qui
             self.frame_id += 1
             jpeg, w, h = image
             for d in viewfinder.datagrams(self.frame_id, jpeg, w, h, now):

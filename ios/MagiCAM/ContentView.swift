@@ -15,6 +15,7 @@ struct ContentView: View {
     @State private var scanning = false
     @State private var keyText = ""
     @State private var keyNote = ""
+    @FocusState private var keyFieldFocused: Bool
     @AppStorage("magicam.scale") private var scale = 1.0
     @AppStorage("magicam.viewfinder") private var viewfinderOn = true
     @AppStorage("magicam.frameFormat") private var frameFormat = FrameFormat.full.rawValue
@@ -155,7 +156,11 @@ struct ContentView: View {
             TextField("or type the 26-character key", text: $keyText)
                 .textInputAutocapitalization(.characters)
                 .disableAutocorrection(true)
+                .focused($keyFieldFocused)
+                .submitLabel(.done)
             Button("Use") {
+                // VISTO nel simulatore (2026-12-31): la tastiera restava aperta e copriva Start e la conferma
+                keyFieldFocused = false
                 if let secret = Signing.secret(fromText: keyText) {
                     useKey(secret)
                 } else {
