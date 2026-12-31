@@ -1,6 +1,5 @@
 """L'abbinamento col QR nel ponte: una scelta, col codice a 6 cifre che resta il predefinito."""
 
-import subprocess
 import sys
 
 import pytest
@@ -114,11 +113,26 @@ def test_on_windows_the_file_is_not_open_to_every_user(tmp_path):
     secret_store.load_or_create(path)
 
     def who_may(target) -> list[str]:
-        out = subprocess.run(
-            ["powershell", "-NoProfile", "-Command", f"(Get-Acl -LiteralPath '{target}').Sddl"],
-            capture_output=True, text=True, timeout=60,
-        ).stdout.strip()  # fmt: skip
-        assert out.startswith("O:") and "D:" in out, out[:40]
+        # Chiesto a Windows direttamente (advapi32), non a PowerShell: sulla macchina della CI `Get-Acl` tornava
+        # vuoto e la prova cadeva senza aver letto niente.
+        import ctypes
+
+        advapi = ctypes.WinDLL("advapi32", use_last_error=True)
+        dacl = 4  # DACL_SECURITY_INFORMATION
+        sd = ctypes.c_void_p()
+        advapi.GetNamedSecurityInfoW.argtypes = [ctypes.c_wchar_p, ctypes.c_int, ctypes.c_uint32] + [
+            ctypes.c_void_p
+        ] * 5
+        advapi.GetNamedSecurityInfoW.restype = ctypes.c_uint32
+        err = advapi.GetNamedSecurityInfoW(str(target), 1, dacl, None, None, None, None, ctypes.byref(sd))
+        assert err == 0, err
+        text = ctypes.c_wchar_p()
+        convert = advapi.ConvertSecurityDescriptorToStringSecurityDescriptorW
+        convert.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_void_p]
+        convert.restype = ctypes.c_int
+        assert convert(sd, 1, dacl, ctypes.byref(text), None), ctypes.get_last_error()
+        out = text.value or ""
+        assert out.startswith("D:") and "(" in out, out[:40]
         return [ace.rstrip(")").split(";")[-1] for ace in out.split("D:", 1)[1].split("(") if ace.startswith("A;")]
 
     for target in (path, secret_store.renew(path) and path):  # appena creato, e dopo una chiave nuova
