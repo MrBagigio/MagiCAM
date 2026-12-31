@@ -216,7 +216,13 @@ def status_line(
 
 
 def notices(
-    *, unread_dropped: int, jumps: int, recovered: Sequence[object], unrecovered: Sequence[object], old_app: int = 0
+    *,
+    unread_dropped: int,
+    jumps: int,
+    recovered: Sequence[object],
+    unrecovered: Sequence[object],
+    old_app: int = 0,
+    keyed_phone: int = 0,
 ) -> list[str]:
     """Cio' che prima stava solo nel registro, che il regista non legge. Lista vuota = niente da dire."""
     out: list[str] = []
@@ -228,6 +234,8 @@ def notices(
         out.append("Recovered from an interrupted recording: " + ", ".join(str(p) for p in recovered))
     if old_app:
         out.append("An older app, or one without the QR key, is trying to connect: update it and scan the QR")
+    if keyed_phone:
+        out.append("A phone is using a QR key: choose QR key here, or remove the key on the phone")
     if unrecovered:
         out.append("Could not be recovered, left in the takes folder: " + ", ".join(str(p) for p in unrecovered))
     return out

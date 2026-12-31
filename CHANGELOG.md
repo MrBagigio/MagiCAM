@@ -40,6 +40,12 @@ Dimostrati col test rosso prima della cura (4 rossi su 4), poi sei mutanti, sei 
   il testo SDDL abbrevia i SID noti. Ora legge le voci una per una coi SID per intero e pretende esattamente
   sistema, amministratori e l'utente detto da `whoami`.
 
+- Modi diversi: un telefono con la chiave mentre il pannello e' su «6-digit code» non si collegava e nessuno
+  lo diceva (rosso prima). Ora il ricevitore lo conta e il pannello avvisa finche' il telefono prova: «A phone
+  is using a QR key: choose QR key here, or remove the key on the phone».
+- Il contrasto della prova sui permessi dipendeva dalla macchina (nella CI la cartella temporanea e' gia'
+  chiusa): ora la prova apre la cartella a tutti prima, e pretende che il file normale sia aperto e il segreto no.
+
 Non misurato: un disco vero senza collegamenti fisici (il test finge l'errore di `os.link`); un account di
 dominio. Limite: fuori da Windows, senza collegamenti, fra la creazione del file e la scrittura un altro Maya
 puo' leggerlo vuoto per un istante (errore detto, non un segreto sbagliato).
