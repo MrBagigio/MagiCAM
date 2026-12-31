@@ -18,7 +18,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from magicam import receiver as receiver_module
-from magicam.fake_phone import FakePhone, hand
+from magicam.fake_phone import WIFI, FakePhone, expected_counts, hand
 from magicam.receiver import Receiver
 
 RATE = 60
@@ -115,6 +115,22 @@ def reorder(r: Receiver, phones: list[FakePhone]):  # type: ignore[no-untyped-de
     return {"received": float(300 - p.swapped), "reordered": float(p.swapped), "last_seq": 299.0}, observe
 
 
+def _wifi(name: str):  # type: ignore[no-untyped-def]
+    def body(r: Receiver, phones: list[FakePhone]):  # type: ignore[no-untyped-def]
+        p = _phone(r, phones, wifi=WIFI[name], seed=7)
+        p.run(10.0)
+        want = {k: float(v) for k, v in expected_counts(p.delivered).items()}
+        want["last_seq"] = float(max(p.delivered))
+
+        def observe() -> dict[str, float]:
+            latest = r.latest()
+            return {**_counts(r, "received", "reordered", "lost"), "last_seq": float(latest[0].seq) if latest else -1.0}
+
+        return want, observe
+
+    return body
+
+
 def network_drop(r: Receiver, phones: list[FakePhone]):  # type: ignore[no-untyped-def]
     p = _phone(r, phones)
     p.run(1.0)
@@ -174,6 +190,9 @@ SCENARIOS: list[tuple[str, Callable]] = [  # type: ignore[type-arg]
     ("5% of the packets lost", _loss(0.05)),
     ("20% of the packets lost", _loss(0.20)),
     ("10% of the packets out of order", reorder),
+    ("Wi-Fi at home: small delay, rare bursts (assumed numbers)", _wifi("home")),
+    ("crowded Wi-Fi: delay that varies, losses in bursts (assumed numbers)", _wifi("crowded")),
+    ("far from the router: long delay, long bursts (assumed numbers)", _wifi("far")),
     ("network down for 2 s, then back", network_drop),
     ("app closed and reopened three times", app_restarts),
     ("wrong pairing code", wrong_code),

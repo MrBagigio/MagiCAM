@@ -14,11 +14,12 @@ esito verde qui dice che il lato PC regge il protocollo, non che un iPhone funzi
 from __future__ import annotations
 
 import argparse
+import heapq
 import math
 import random
 import socket
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 
 from magicam import protocol, viewfinder
@@ -133,6 +134,45 @@ class FrameAssembler:
         return jpeg, c.width, c.height
 
 
+@dataclass(frozen=True)
+class WifiProfile:
+    """Una rete: ritardo variabile e perdite a raffica (due stati, buono e cattivo).
+
+    IPOTESI DICHIARATE: i numeri dei profili qui sotto non vengono da una misura su una rete vera. Servono a
+    mettere il ricevitore davanti a ritardi e raffiche, non a dire come va il Wi-Fi di qualcuno."""
+
+    name: str
+    delay_ms: float  # ritardo medio
+    jitter_ms: float  # quanto varia (deviazione standard, troncata a zero)
+    burst_start: float  # probabilita' per pacchetto di entrare nella raffica
+    burst_end: float  # probabilita' per pacchetto di uscirne
+    burst_loss: float  # quota persa dentro la raffica
+
+
+WIFI = {
+    "home": WifiProfile("home", 3.0, 2.0, 0.002, 0.5, 0.5),
+    "crowded": WifiProfile("crowded", 8.0, 12.0, 0.02, 0.25, 0.8),
+    "far": WifiProfile("far", 20.0, 25.0, 0.05, 0.2, 0.9),
+}
+
+
+def expected_counts(delivered: Sequence[int]) -> dict[str, int]:
+    """Che cosa deve contare un ricevitore che vede arrivare questi seq in quest'ordine (un solo flusso).
+
+    Scritto a parte dal ricevitore, apposta: in avanti si accetta e i buchi sono persi, indietro e' un ritardatario.
+    Un ritardatario era gia' stato contato perso: le due cose si sommano, come fa il ricevitore."""
+    received = reordered = lost = 0
+    last: int | None = None
+    for seq in delivered:
+        if last is None or seq > last:
+            lost += 0 if last is None else seq - last - 1
+            received += 1
+            last = seq
+        else:
+            reordered += 1
+    return {"received": received, "reordered": reordered, "lost": lost}
+
+
 class FakePhone:
     def __init__(
         self,
@@ -144,6 +184,7 @@ class FakePhone:
         loss: float = 0.0,
         seed: int = 0,
         reorder: float = 0.0,
+        wifi: WifiProfile | None = None,
         clock: Callable[[], float] = time.perf_counter,
     ) -> None:
         self.dest, self.profile, self.token = dest, profile, token
@@ -153,6 +194,10 @@ class FakePhone:
         self.reorder = reorder  # frazione di pose mandate DOPO la successiva
         self.swapped = 0  # pose arrivate davvero dopo la successiva
         self._held: bytes | None = None
+        self.wifi = wifi
+        self.delivered: list[int] = []  # con `wifi`: i seq nell'ordine in cui sono partiti davvero
+        self._air: list[tuple[float, int, bytes]] = []  # (quando arriva, seq, pacchetto)
+        self._in_burst = False
         self.clock = clock
         self.t0 = 1000.0  # l'orologio del telefono (uptime): continua anche se l'app riparte
         self.tracking_ok = True
@@ -223,7 +268,9 @@ class FakePhone:
         self._seq += 1
         lost = self.loss > 0.0 and self._rng.random() < self.loss
         data = protocol.pack_pose(msg)
-        if lost:
+        if self.wifi is not None:
+            sent = self._through_wifi(t, msg.seq, data)
+        elif lost:
             sent = False
             self.flush()  # niente dopo cui mandarla: parte adesso, in ordine
         elif self.reorder > 0.0 and self._held is None and self._rng.random() < self.reorder:
@@ -242,11 +289,29 @@ class FakePhone:
             self.send(Command.VIEWFINDER, 1.0 if self.wants_viewfinder else 0.0)
         return sent
 
+    def _through_wifi(self, t: float, seq: int, data: bytes) -> bool:
+        w = self.wifi
+        assert w is not None
+        self._in_burst = self._rng.random() < (1.0 - w.burst_end if self._in_burst else w.burst_start)
+        kept = not (self._in_burst and self._rng.random() < w.burst_loss) and self.network_up
+        if kept:
+            delay = max(0.0, self._rng.gauss(w.delay_ms, w.jitter_ms)) / 1000.0
+            heapq.heappush(self._air, (t + delay, seq, data))
+        self._land(t)
+        return kept
+
+    def _land(self, until: float) -> None:
+        while self._air and self._air[0][0] <= until:
+            _when, seq, data = heapq.heappop(self._air)
+            if self._send(data):
+                self.delivered.append(seq)
+
     def flush(self) -> None:
         """Manda la posa trattenuta per il riordino, se c'e': arriva in ordine, non conta come scambiata."""
         if self._held is not None:
             self._send(self._held)
             self._held = None
+        self._land(float("inf"))
 
     def run(self, duration_s: float, t_from: float = 0.0, realtime: bool = False) -> None:
         dt = 1.0 / self.profile.rate_hz

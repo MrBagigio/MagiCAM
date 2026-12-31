@@ -137,7 +137,7 @@ pip install -e ".[dev]"
 pytest
 python -m magicam.simulator --host 127.0.0.1 --port 9000 --traj circle
 python -m magicam.fake_phone --host 127.0.0.1 --port 9000 --code 123456 --calibrate
-python -m magicam.sim_battery   # nine network scenarios with a simulated phone, no Maya, no iPhone
+python -m magicam.sim_battery   # twelve network scenarios with a simulated phone, no Maya, no iPhone
 ```
 
 ## How it is organised

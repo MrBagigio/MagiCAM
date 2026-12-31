@@ -257,3 +257,26 @@ def test_scale_from_the_phone_changes_the_session_and_a_bad_one_is_refused(rig):
     assert wait_until(lambda: r.stats.rejected == rejected + 1)
     b.tick()
     assert b.session.scale == pytest.approx(2.5) and b.fault is None
+
+
+def test_a_wifi_profile_delays_packets_and_loses_them_in_bursts(rig):
+    from itertools import groupby, pairwise
+
+    from magicam.fake_phone import WIFI, expected_counts
+
+    _b, r, phone = rig
+    p = phone(wifi=WIFI["crowded"], seed=7)
+    p.run(10.0)
+    sent = p.delivered
+    late = sum(1 for a, b in pairwise(sent) if b < a)
+    assert late > 5, "variable delay must put some packets out of order"
+    lost = sorted(set(range(600)) - set(sent))
+    longest = max(len(list(g)) for _k, g in groupby(enumerate(lost), lambda e: e[1] - e[0]))
+    assert longest >= 3 and len(lost) < 180, "losses come in bursts, not one by one"
+    want = expected_counts(sent)
+    assert wait_until(lambda: r.stats.received == want["received"])
+    assert (r.stats.received, r.stats.reordered, r.stats.lost) == (want["received"], want["reordered"], want["lost"])
+    assert r.latest()[0].seq == max(sent)
+    # contrasto: senza profilo niente di tutto questo
+    assert expected_counts(list(range(600))) == {"received": 600, "reordered": 0, "lost": 0}
+    assert expected_counts([0, 1, 4, 3, 5]) == {"received": 4, "reordered": 1, "lost": 2}

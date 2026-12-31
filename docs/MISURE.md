@@ -67,3 +67,6 @@ migliore di tre), 4,2 MiB per 10 minuti a 60 Hz; al massimo 30 campioni persi se
 datagrammi su `unpack` e 20.000 sul ricevitore, 0 errori interni. Un'ora simulata (216.000 pose, giro dei 32 bit,
 una posa persa sul giro): 1 persa contata, 0 riordinate, memoria cresciuta meno di 1 MB negli ultimi 54 minuti.
 Coda delle pose: 2000 senza tick, 976 buttate e contate. Non misurato: tutto questo con Maya vero e con un iPhone.
+
+Profili Wi-Fi del telefono finto (2026-12-31, numeri dei profili = ipotesi): batteria 12 su 12; casa 599/0/1
+(ricevute/in ritardo/perse), affollato 494/62/106, lontano 345/140/255, su 600 pose. Simulato.

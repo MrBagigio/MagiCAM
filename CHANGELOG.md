@@ -3,6 +3,18 @@
 Una voce per commit che cambia comportamento, in testa: cosa, perche', cosa e' stato misurato, cosa resta aperto.
 «Misurato» vuol dire eseguito, con il numero in `docs/MISURE.md`; altrimenti la voce dice «scritto, non misurato».
 
+### v2 — Telefono finto: profili Wi-Fi con ritardo variabile e perdite a raffica — 2026-12-31
+
+`FakePhone(wifi=WIFI["home" | "crowded" | "far"])`: ogni posa prende un ritardo suo e arriva nell'ordine dei
+ritardi; le perdite vengono a raffica (due stati). I NUMERI DEI PROFILI SONO IPOTESI, non misure di una rete. La
+batteria ha tre scenari in piu' (12 su 12): l'atteso viene da `expected_counts`, scritto a parte dal ricevitore.
+Su 600 pose: casa 599 ricevute, 1 persa; affollato 494 ricevute, 62 in ritardo scartate, 106 contate perse; lontano
+345, 140, 255. Test rosso prima (mancava `WIFI`); con un ricevitore che prende i ritardatari per un'app ripartita
+lo scenario affollato cade.
+
+Visto e non curato: una posa in ritardo viene scartata anche dalla take (62 su 600 nel profilo affollato, che e'
+un'ipotesi), e nel conto `lost` resta anche se poi arriva. Se una rete vera fa cosi' va misurato con un iPhone.
+
 ### v2 — Robustezza, primo gruppo: sei sospetti messi alla prova — 2026-12-31
 
 Sospetti nati leggendo il codice. Per ognuno il test prima (`tests/test_hardening.py`), poi la cura o «smentito».
