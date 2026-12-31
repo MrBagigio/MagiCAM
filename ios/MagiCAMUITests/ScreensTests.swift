@@ -15,10 +15,15 @@ final class ScreensTests: XCTestCase {
 
     private func env(_ name: String) -> String { ProcessInfo.processInfo.environment[name] ?? "" }
 
-    private func launch(port: String) {
+    override func tearDown() {
+        XCUIDevice.shared.orientation = .portrait
+    }
+
+    private func launch(port: String, light: String? = nil) {
         app.terminate()
         app.launchArguments = ["-MagiCAMFakePoses"]
         app.launchEnvironment = ["MAGICAM_HOST": "127.0.0.1", "MAGICAM_PORT": port, "MAGICAM_TOKEN": "123456"]
+        if let light = light { app.launchEnvironment["MAGICAM_FAKE_LIGHT"] = light }
         app.launch()
     }
 
@@ -182,6 +187,9 @@ final class ScreensTests: XCTestCase {
         if see("REC ASKED", "senza risposta di Maya il pulsante dice che ha chiesto, non che registra") {
             save("rec_asked_no_reply")
         }
+        // anche lo stop chiesto senza risposta si dice: prima tornava a «REC»
+        app.buttons.matching(NSPredicate(format: "label CONTAINS 'REC ASKED'")).firstMatch.tap()
+        see("STOP ASKED", "lo stop chiesto senza risposta va detto")
         XCTAssertFalse(text(containing: "STOP TAKE").exists, "senza Maya il pulsante NON deve dire STOP TAKE")
         tapButton("Freeze")
         if see("Freeze asked", "senza risposta di Maya il pulsante dice che ha chiesto, non che e' fermo") {
@@ -209,5 +217,84 @@ final class ScreensTests: XCTestCase {
         sleep(1)
         tapButton("Stop")
         tapButton("Remove") // il simulatore torna senza chiave
+    }
+
+    // MARK: - la vista da regia, in orizzontale (gira DOPO testScreens: l'ordine e' alfabetico)
+
+    private func tapNow(_ label: String, _ what: String) {
+        let button = app.buttons[label].firstMatch
+        if button.waitForExistence(timeout: 8) {
+            button.tap()
+        } else {
+            XCTFail("in orizzontale manca il bottone «\(label)»: \(what)")
+        }
+    }
+
+    private func recButton(_ piece: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label CONTAINS %@", piece)).firstMatch
+    }
+
+    func testZDirectorLandscape() {
+        // --- col PC che risponde ---------------------------------------------------------------------------------
+        launch(port: "9000")
+        XCTAssertTrue(app.buttons["Start"].waitForExistence(timeout: 20), "l'app non si e' aperta")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 10), "in orizzontale non c'e' la vista da regia")
+        see("STOPPED", "da fermo la vista da regia lo dice")
+        save("director_stopped")
+
+        tapNow("Settings", "la pagina delle impostazioni")
+        save("director_settings")
+        tapButton("Start")
+        allowSystemAlert()
+        tapNow("Done", "chiude le impostazioni")
+        XCTAssertTrue(app.descendants(matching: .any)["Maya camera view"].waitForExistence(timeout: 12),
+                      "in orizzontale il mirino non mostra l'immagine del PC")
+        // il contrasto dell'avviso: senza luce finta nessun avviso
+        XCTAssertFalse(text(containing: "LOW LIGHT").exists, "nel caso sano l'avviso della luce non deve esserci")
+        save("director_connected")
+
+        recButton("REC").tap()
+        if see("STOP TAKE", "in orizzontale il PC conferma la registrazione") { save("director_rec") }
+        if recButton("STOP TAKE").exists { recButton("STOP TAKE").tap() }
+        _ = recButton("REC").waitForExistence(timeout: 8)
+
+        tapNow("Freeze", "Freeze in orizzontale")
+        if app.buttons["Release"].waitForExistence(timeout: 8) {
+            save("director_freeze")
+            app.buttons["Release"].tap()
+            XCTAssertTrue(app.buttons["Freeze"].waitForExistence(timeout: 8), "il PC conferma il rilascio")
+        } else {
+            XCTFail("in orizzontale il PC non ha confermato il freeze")
+        }
+        tapNow("Settings", "per fermare")
+        tapButton("Stop")
+        tapNow("Done", "chiude le impostazioni")
+
+        // --- nessun PC, e poca luce (finta) ----------------------------------------------------------------------
+        XCUIDevice.shared.orientation = .portrait
+        launch(port: "9009", light: "60") // qui non ascolta nessuno
+        XCTAssertTrue(app.buttons["Start"].waitForExistence(timeout: 20))
+        XCUIDevice.shared.orientation = .landscapeLeft
+        tapNow("Settings", "la pagina delle impostazioni")
+        tapButton("Start")
+        tapNow("Done", "chiude le impostazioni")
+        see("LOW LIGHT", "con la luce finta a 60 l'avviso deve esserci")
+        see("NO IMAGE FROM MAYA", "il mirino assente si deve vedere")
+        sleep(4)
+        recButton("REC").tap()
+        see("REC ASKED", "senza Maya: chiesto, non «registra»")
+        tapNow("Freeze", "Freeze senza Maya")
+        see("Freeze asked", "senza Maya: chiesto, non «fermo»")
+        save("director_no_reply_low_light")
+        recButton("REC ASKED").tap()
+        see("STOP ASKED", "anche lo stop chiesto senza risposta si dice")
+        tapNow("Freeze asked", "rilascio senza Maya")
+        see("Release asked", "anche il rilascio chiesto senza risposta si dice")
+        XCTAssertFalse(text(containing: "STOP TAKE").exists, "senza Maya mai STOP TAKE")
+        save("director_stop_and_release_asked")
+        tapNow("Settings", "per fermare")
+        tapButton("Stop")
+        tapNow("Done", "chiude le impostazioni")
     }
 }

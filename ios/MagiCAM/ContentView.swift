@@ -22,12 +22,43 @@ struct ContentView: View {
     @AppStorage("magicam.safeMargins") private var safeMargins = false
     @StateObject private var browser = PCBrowser()
     // ultimo stato CHIESTO dal telefono: vale solo finche' il PC non risponde con i suoi flag
-    @State private var frozenRequested = false
-    @State private var recordingRequested = false
+    @State private var recAsk: Bool?
+    @State private var freezeAsk: Bool?
+    @State private var showSettings = false
+    @Environment(\.verticalSizeClass) private var vSize
 
     private let haptic = UIImpactFeedbackGenerator(style: .medium)
 
     var body: some View {
+        Group {
+            // iPhone in orizzontale = classe verticale compatta: la vista da regia. In verticale resta com'era.
+            if vSize == .compact {
+                directorView
+            } else {
+                portraitView
+            }
+        }
+        .onAppear {
+            #if MAGICAM_UITEST
+            // la prova nel simulatore dice dove sta il PC finto: niente di questo e' nella build Release
+            if let h = TestBuild.value("MAGICAM_HOST") { host = h }
+            if let p = TestBuild.value("MAGICAM_PORT").flatMap({ Int($0) }) { port = p }
+            if let t = TestBuild.value("MAGICAM_TOKEN") { tokenText = t }
+            #endif
+            browser.start()
+            manager.wantsViewfinder = viewfinderOn
+        }
+        .onChange(of: viewfinderOn) { on in manager.wantsViewfinder = on }
+        .onReceive(manager.$stats) { s in
+            // una richiesta resta «asked» finche' Maya non dice la stessa cosa
+            guard let s = s else { return }
+            recAsk = ConfirmedSwitch.pending(asked: recAsk, confirmed: s.flags.contains(.recording))
+            freezeAsk = ConfirmedSwitch.pending(asked: freezeAsk, confirmed: s.flags.contains(.frozen))
+        }
+        .onDisappear { browser.stop() }
+    }
+
+    private var portraitView: some View {
         NavigationView {
             VStack(spacing: 8) {
                 // R4: stato e Rec grandi in cima, leggibili col telefono in mano a braccio teso
@@ -45,18 +76,174 @@ struct ContentView: View {
             .navigationBarTitleDisplayMode(.inline)
         }
         .navigationViewStyle(.stack)
-        .onAppear {
-            #if MAGICAM_UITEST
-            // la prova nel simulatore dice dove sta il PC finto: niente di questo e' nella build Release
-            if let h = TestBuild.value("MAGICAM_HOST") { host = h }
-            if let p = TestBuild.value("MAGICAM_PORT").flatMap({ Int($0) }) { port = p }
-            if let t = TestBuild.value("MAGICAM_TOKEN") { tokenText = t }
-            #endif
-            browser.start()
-            manager.wantsViewfinder = viewfinderOn
+    }
+
+    // MARK: - regia in orizzontale
+
+    /// L'immagine di Maya grande quanto lo schermo permette, e sopra solo cio' che serve mentre si gira. I comandi
+    /// stanno ai lati, sotto i pollici, dentro l'area sicura (quindi mai sotto la Dynamic Island). Il resto e' in
+    /// «Settings». NON provato su un iPhone: le misure dei bottoni sono scelte, non misurate con le mani.
+    private var directorView: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+            directorImage
+            VStack(spacing: 4) {
+                directorStrip
+                Spacer()
+                lensRow
+            }
+            .padding(.vertical, 4)
+            HStack {
+                VStack(spacing: 12) {
+                    sideButton("Calibrate") { command(.calibrate) }
+                    sideButton(freezeLabel, tint: frozen ? .orange : .white) { toggleFreeze() }
+                    sideButton("Settings", enabled: true) { showSettings = true }
+                }
+                Spacer()
+                directorRec
+            }
+            .padding(.horizontal, 6)
         }
-        .onChange(of: viewfinderOn) { on in manager.wantsViewfinder = on }
-        .onDisappear { browser.stop() }
+        .sheet(isPresented: $showSettings) { settingsSheet }
+    }
+
+    /// Mirino assente o fermo: si VEDE, con una scritta al posto dell'immagine o sopra.
+    @ViewBuilder private var directorImage: some View {
+        let fresh = ViewfinderFreshness.of(age: manager.viewfinder == nil ? nil : manager.viewfinderAge)
+        if viewfinderOn, fresh != .none, let image = manager.viewfinder {
+            ZStack {
+                Image(uiImage: image)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .opacity(fresh == .live ? 1 : 0.35)
+                    .overlay(GeometryReader { geo in frameGuides(in: geo.size) })
+                if fresh == .frozen {
+                    Text("VIEWFINDER FROZEN")
+                        .font(.headline)
+                        .foregroundColor(.orange)
+                        .padding(6)
+                        .background(Color.black.opacity(0.7))
+                }
+            }
+            .accessibilityLabel(fresh == .live ? "Maya camera view" : "Maya camera view, frozen")
+        } else {
+            Text(!manager.isRunning ? "STOPPED · open Settings to connect"
+                : (viewfinderOn ? "NO IMAGE FROM MAYA" : "VIEWFINDER OFF"))
+                .font(.system(.headline, design: .monospaced))
+                .foregroundColor(.gray)
+        }
+    }
+
+    private var directorStrip: some View {
+        let s = live
+        return VStack(spacing: 4) {
+            HStack(spacing: 8) {
+                Text(s.title)
+                    .font(.system(size: 16, weight: .heavy, design: .rounded))
+                    .lineLimit(1)
+                    .layoutPriority(1)
+                Text(keyProblem ?? s.detail)
+                    .font(.system(.caption, design: .monospaced))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+            }
+            .foregroundColor(.white)
+            .padding(.horizontal, 12)
+            .frame(height: 30)
+            .background(color(s.level))
+            .cornerRadius(15)
+            ForEach(manager.advice, id: \.self) { a in
+                Text(a.text)
+                    .font(.system(size: 14, weight: .heavy, design: .rounded))
+                    .foregroundColor(.black)
+                    .padding(.horizontal, 10)
+                    .frame(height: 24)
+                    .background(Color.orange)
+                    .cornerRadius(12)
+            }
+        }
+        .frame(maxWidth: 420)
+    }
+
+    private var lensRow: some View {
+        HStack(spacing: 8) {
+            ForEach([24, 35, 50, 85], id: \.self) { mm in
+                smallButton("\(mm)") { command(.lensSet, value: Float(mm)) }
+            }
+            smallButton("Phone") { command(.lensSet, value: 0) }
+        }
+        .disabled(!manager.isRunning)
+        .opacity(manager.isRunning ? 1 : 0.4)
+    }
+
+    private func smallButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 15, weight: .bold, design: .rounded))
+                .frame(minWidth: 52, minHeight: 44)
+                .foregroundColor(.white)
+                .background(Color.black.opacity(0.55))
+                .cornerRadius(10)
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.white.opacity(0.6), lineWidth: 1))
+        }
+    }
+
+    private func sideButton(
+        _ title: String, tint: Color = .white, enabled: Bool? = nil, action: @escaping () -> Void
+    ) -> some View {
+        let on = enabled ?? manager.isRunning
+        return Button(action: action) {
+            Text(title)
+                .font(.system(size: 15, weight: .bold, design: .rounded))
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .frame(width: 96, height: 50)
+                .foregroundColor(tint)
+                .background(Color.black.opacity(0.55))
+                .cornerRadius(10)
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(tint.opacity(0.7), lineWidth: 1))
+        }
+        .disabled(!on)
+        .opacity(on ? 1 : 0.4)
+    }
+
+    private var directorRec: some View {
+        Button {
+            toggleRec()
+        } label: {
+            Text(recLabel)
+                .font(.system(size: 17, weight: .black, design: .rounded))
+                .multilineTextAlignment(.center)
+                .lineLimit(3)
+                .minimumScaleFactor(0.6)
+                .padding(6)
+                .frame(width: 104, height: 104)
+                .foregroundColor(.white)
+                .background(recording ? Color.red : Color(red: 0.35, green: 0.12, blue: 0.12))
+                .clipShape(Circle())
+                .overlay(Circle().stroke(recording ? Color.white : Color.red, lineWidth: recording ? 3 : 1.5))
+        }
+        .disabled(!manager.isRunning)
+        .opacity(manager.isRunning ? 1 : 0.4)
+    }
+
+    /// Connessione, chiave, numeri: la pagina a parte della vista da regia. Sono le stesse sezioni del verticale.
+    private var settingsSheet: some View {
+        NavigationView {
+            Form {
+                connectionSection
+                cameraSection
+                statusSection
+            }
+            .navigationTitle("Settings")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { showSettings = false }
+                }
+            }
+        }
+        .navigationViewStyle(.stack)
     }
 
     // MARK: - R4: banner e Rec da ripresa
@@ -97,7 +284,7 @@ struct ContentView: View {
                 .font(.system(size: 26, weight: .heavy, design: .rounded))
                 .minimumScaleFactor(0.6)
                 .lineLimit(1)
-            Text(keyProblem ?? s.detail)
+            Text(keyProblem ?? adviceText ?? s.detail)
                 .font(.system(.subheadline, design: .monospaced))
                 .minimumScaleFactor(0.7)
                 .lineLimit(2)
@@ -116,10 +303,9 @@ struct ContentView: View {
 
     private var bigRecButton: some View {
         Button {
-            recordingRequested = !(recording || recPending)
-            command(recordingRequested ? .recStart : .recStop)
+            toggleRec()
         } label: {
-            Text(recording ? "■  STOP TAKE" : (recPending ? "REC ASKED · NO REPLY" : "●  REC"))
+            Text(recLabel)
                 .minimumScaleFactor(0.6)
                 .lineLimit(1)
                 .font(.system(size: 28, weight: .black, design: .rounded))
@@ -228,8 +414,8 @@ struct ContentView: View {
                 } else {
                     manager.token = UInt32(tokenText.trimmingCharacters(in: .whitespaces)) ?? 0
                     manager.secret = KeyStore.load() // nil = col codice, come prima
-                    frozenRequested = false
-                    recordingRequested = false
+                    freezeAsk = nil
+                    recAsk = nil
                     if let pc = browser.selectedService {
                         manager.start(endpoint: pc.endpoint)
                     } else {
@@ -299,10 +485,7 @@ struct ContentView: View {
                 Spacer()
                 Button("Recenter") { command(.recenter) }
                 Spacer()
-                Button(frozen ? "Release" : (freezePending ? "Freeze asked" : "Freeze")) {
-                    frozenRequested = !(frozen || freezePending)
-                    command(frozenRequested ? .freeze : .unfreeze)
-                }
+                Button(freezeLabel) { toggleFreeze() }
                 .lineLimit(1)
                 .tint(frozen ? .orange : .accentColor)
             }
@@ -345,6 +528,7 @@ struct ContentView: View {
             #endif
             row("Network", linkText)
             row("Tracking ARKit", ARSessionManager.describe(manager.tracking))
+            row("Shooting advice", adviceText ?? "none")
             row("Video format", manager.videoFormat)
             if !manager.videoFormatsAvailable.isEmpty {
                 Text("Available: \(manager.videoFormatsAvailable)").font(.footnote).foregroundColor(.secondary)
@@ -378,24 +562,62 @@ struct ContentView: View {
         return s
     }
 
-    private var frozen: Bool {
-        freshStats?.flags.contains(.frozen) ?? false
+    /// Lo stato fresco di Maya, o nil se Maya non risponde: la regola sta in MagiCAMCore/Director.swift.
+    private var recState: ConfirmedSwitch {
+        ConfirmedSwitch.evaluate(
+            confirmed: freshStats.map { $0.flags.contains(.recording) },
+            asked: manager.isRunning ? recAsk : nil
+        )
     }
 
-    /// Freeze chiesto, e Maya non ha (ancora) risposto: stessa regola di REC, non «e' ferma».
-    private var freezePending: Bool {
-        manager.isRunning && freshStats == nil && frozenRequested
+    private var freezeState: ConfirmedSwitch {
+        ConfirmedSwitch.evaluate(
+            confirmed: freshStats.map { $0.flags.contains(.frozen) },
+            asked: manager.isRunning ? freezeAsk : nil
+        )
     }
 
     /// Registra SOLO se lo dice uno stato fresco di Maya. VISTO nel simulatore (2026-12-31): senza risposta il
     /// pulsante diventava STOP TAKE per la sola richiesta, cioe' diceva che registrava quando nessuno lo sapeva.
-    private var recording: Bool {
-        freshStats?.flags.contains(.recording) ?? false
+    private var recording: Bool { recState == .on }
+    private var frozen: Bool { freezeState == .on }
+
+    /// Anche lo stop e il rilascio chiesti senza risposta si dicono: prima tornavano a «REC» e «Freeze», cioe'
+    /// dicevano «fermo» quando Maya poteva stare ancora registrando.
+    private var recLabel: String {
+        switch recState {
+        case .on: return "■  STOP TAKE"
+        case .askedOn: return "REC ASKED · NO REPLY"
+        case .askedOff: return "STOP ASKED · NO REPLY"
+        case .off: return "●  REC"
+        }
     }
 
-    /// Rec chiesto, e Maya non ha (ancora) risposto: si dice cosi', non «sta registrando».
-    private var recPending: Bool {
-        manager.isRunning && freshStats == nil && recordingRequested
+    private var freezeLabel: String {
+        switch freezeState {
+        case .on: return "Release"
+        case .askedOn: return "Freeze asked"
+        case .askedOff: return "Release asked"
+        case .off: return "Freeze"
+        }
+    }
+
+    private func toggleRec() {
+        let next = recState.nextAsk
+        recAsk = next
+        command(next ? .recStart : .recStop)
+    }
+
+    private func toggleFreeze() {
+        let next = freezeState.nextAsk
+        freezeAsk = next
+        command(next ? .freeze : .unfreeze)
+    }
+
+    /// Gli avvisi di ARKit (poca luce, pochi dettagli, troppo veloce), solo mentre il telefono trasmette.
+    private var adviceText: String? {
+        guard manager.isRunning, !manager.advice.isEmpty else { return nil }
+        return manager.advice.map(\.text).joined(separator: " · ")
     }
 
     private var scaleLabel: String {

@@ -27,6 +27,10 @@ final class ARSessionManager: NSObject, ObservableObject, ARSessionDelegate {
     @Published var stats: StatsMessage?
     @Published var statsAge: TimeInterval = .infinity
     @Published var notice: String?
+    /// Avvisi prima e durante la ripresa: poca luce, pochi dettagli, troppo veloce (MagiCAMCore/Director.swift).
+    @Published var advice: [ShootingAdvice] = []
+    private var advisor = ShootingAdvisor()
+    private var lastAdvice: [ShootingAdvice] = []
     /// Mirino: l'ultima immagine intera della camera di Maya, e da quanto e' arrivata.
     @Published var viewfinder: UIImage?
     @Published var viewfinderAge: TimeInterval = .infinity
@@ -60,6 +64,9 @@ final class ARSessionManager: NSObject, ObservableObject, ARSessionDelegate {
     private var lastStatsUptime: TimeInterval = 0
     private var lastFrameUptime: TimeInterval = 0
     private var assembler = FrameAssembler() // usato solo dalla coda del collegamento
+    /// Il JPEG del mirino si apre su una coda sua: ne' il main thread ne' la coda della rete aspettano.
+    private let decodeQueue = DispatchQueue(label: "magicam.viewfinder.decode", qos: .userInitiated)
+    private let decodeGate = BusyGate()
     private var interruption = InterruptionTracker()
     private var uiFrameCounter = 0
     private var framesSinceLastPing = 0
@@ -115,6 +122,8 @@ final class ARSessionManager: NSObject, ObservableObject, ARSessionDelegate {
             videoFormat = "fake poses (test build)"
             isRunning = true
             notice = nil
+            // la luce finta della prova: senza la variabile non c'e' stima, come senza ARKit
+            updateAdvice(light: TestBuild.value("MAGICAM_FAKE_LIGHT").flatMap { Double($0) }, reason: .none)
             source.start()
             return
         }
@@ -157,6 +166,9 @@ final class ARSessionManager: NSObject, ObservableObject, ARSessionDelegate {
         session.pause()
         link.disconnect()
         isRunning = false
+        advisor = ShootingAdvisor()
+        lastAdvice = []
+        advice = []
         // a sessione ferma l'eta' non si aggiorna piu': un'immagine rimasta li' sembrerebbe viva
         viewfinder = nil
         viewfinderAge = .infinity
@@ -250,7 +262,16 @@ final class ARSessionManager: NSObject, ObservableObject, ARSessionDelegate {
             imageHeight: UInt16(clamping: Int(resolution.height)),
             exposureOffset: camera.exposureOffset
         )
+        updateAdvice(light: frame.lightEstimate.map { Double($0.ambientIntensity) }, reason: reason)
         emit(message)
+    }
+
+    /// La regola e' in MagiCAMCore; qui si pubblica solo quando l'avviso cambia, non a ogni fotogramma.
+    private func updateAdvice(light: Double?, reason: TrackingReasonCode) {
+        let now = advisor.evaluate(ambientIntensity: light, reason: reason)
+        guard now != lastAdvice else { return }
+        lastAdvice = now
+        DispatchQueue.main.async { self.advice = now }
     }
 
     /// Una posa, da ARKit o dalla sorgente finta della build di prova: numero, invio, PING e schermo.
@@ -337,11 +358,22 @@ final class ARSessionManager: NSObject, ObservableObject, ARSessionDelegate {
         // mirino: un pezzo d'immagine. Si mostra solo l'immagine intera, e solo se e' un JPEG leggibile.
         guard let chunk = try? PoseEncoder.decodeFrameChunk(data) else { return }
         let now = ProcessInfo.processInfo.systemUptime
-        guard let frame = assembler.add(chunk, now: now), let image = UIImage(data: frame.jpeg) else { return }
-        lastFrameUptime = now
-        DispatchQueue.main.async {
-            self.viewfinder = image
-            self.viewfinderAge = 0
+        guard let frame = assembler.add(chunk, now: now) else { return }
+        // `UIImage(data:)` da solo NON apre il JPEG: lo fa il primo disegno, sul main thread. Con immagini piu'
+        // grandi e fino a 25 al secondo si apre qui (`preparingForDisplay`), e quelle che arrivano mentre una si
+        // apre si scartano: meglio saltarne una che mostrarle tutte in ritardo. NON misurato su un iPhone.
+        guard decodeGate.enter() else { return }
+        let jpeg = frame.jpeg
+        decodeQueue.async { [weak self] in
+            let image = UIImage(data: jpeg).map { $0.preparingForDisplay() ?? $0 }
+            self?.decodeGate.leave()
+            guard let self = self, let image = image else { return }
+            self.lastFrameUptime = now
+            DispatchQueue.main.async {
+                guard self.isRunning else { return } // arrivata dopo Stop: non deve sembrare viva
+                self.viewfinder = image
+                self.viewfinderAge = 0
+            }
         }
     }
 

@@ -3,6 +3,26 @@
 Una voce per commit che cambia comportamento, in testa: cosa, perche', cosa e' stato misurato, cosa resta aperto.
 «Misurato» vuol dire eseguito, con il numero in `docs/MISURE.md`; altrimenti la voce dice «scritto, non misurato».
 
+### v3 — App: la vista da regia in orizzontale, e gli avvisi di ARKit — in attesa dell'esito della CI
+
+Col telefono in orizzontale l'app diventa la vista da regia: l'immagine di Maya grande quanto lo schermo permette,
+con le bande del formato e il margine, e sopra solo REC, Calibrate, Freeze, obiettivi, stato e avvisi; i comandi ai
+lati, dentro l'area sicura. Connessione, chiave e numeri stanno in «Settings». In verticale non cambia niente.
+
+- Avvisi prima e durante la ripresa: «LOW LIGHT» (dalla stima di luce di ARKit), «FEW DETAILS IN VIEW» e «MOVING
+  TOO FAST» (dal motivo del tracking). La regola e' in `MagiCAMCore/Director.swift` coi test, compreso il caso sano
+  in cui non scatta. Le soglie della luce (150 e 250 lumen) sono IPOTESI, mai misurate su un iPhone.
+- Curato il difetto aperto: lo stop e il rilascio chiesti senza risposta di Maya tornavano a «REC» e «Freeze». Ora
+  dicono «STOP ASKED · NO REPLY» e «Release asked». Una richiesta resta in attesa finche' Maya non dice lo stesso.
+- Mirino: il JPEG si apre fuori dal main thread, e le immagini che arrivano mentre una si apre si scartano.
+
+Posa: nessun cambio. La calibrazione prende la posa INTERA del telefono, quindi l'orizzonte e' dritto
+nell'orientamento in cui si preme Calibrate; ruotare il telefono dopo ruota la camera. Letto nel codice, non misurato.
+
+Non misurato: ARKit (nel simulatore non gira: la luce della prova e' finta), un iPhone vero, i pollici veri, la
+Dynamic Island vera, il costo della decodifica. Aperto: una richiesta che Maya rifiuta resta in attesa, e se poi
+Maya smette di rispondere torna a vedersi «asked». Prossima: la memoria della stanza (ARWorldMap), non cominciata.
+
 ### v3 — La camminata intera, e le take che scattavano — 2026-12-31
 
 Traiettoria nuova `fake_phone.operator_walk` (20 s: passi, panoramica camminando, frenata, inclinazione, panoramica a
