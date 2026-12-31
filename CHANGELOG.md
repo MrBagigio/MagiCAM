@@ -48,6 +48,15 @@ Quinto giro, dalla rilettura delle 24 schermate (cure nell'app):
   non «9,000»; il foglio del QR ha «Close»; la tastiera si chiude dopo «Use».
 - La prova scorre il modulo, non il centro dello schermo.
 
+ESITO del quinto giro (0df7b6f), letto: il lavoro `simulator` e' ancora ROSSO, 4 fallimenti. Build, nucleo e
+Python verdi. Misurato: col codice 7980 pose, 0 perse, 0 «non abbinate» (prima 80-86: il PING col tempo le ha
+tolte), 496 immagini del mirino. La prova pero' non trova il bottone «Stop» col mirino acceso, e da li' in poi
+non fa niente di buono: in questo giro NON sono stati provati il foglio del QR con «Close», la chiave a mano,
+l'avviso della chiave senza risposta, «REC ASKED · NO REPLY» e la sessione firmata (quella era passata nel
+secondo giro, a8474e2). Perche' «Stop» non si trovi non e' stato capito: puo' essere la prova o l'app (col
+mirino acceso al modulo resta poco schermo). Quindi REC che non mente, altezza fissa, porta e «Close» sono
+SCRITTI e compilano, non visti.
+
 Non prova: ARKit, la camera, il QR letto davvero, la rete vera, Maya e il suo ponte, un iPhone vero.
 
 ### v3 — Firma: l'app iOS prende la chiave dal QR e firma — 2026-12-31
