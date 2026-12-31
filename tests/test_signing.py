@@ -147,11 +147,14 @@ def test_packets_of_another_session_are_refused_and_the_phone_recovers_by_itself
     r.set_secret(SECRET)  # il regista fa Stop e Start: numero di sessione nuovo, telefono acceso
     assert r.session_nonce != old
     p.run(2.0, t_from=0.5)  # le prime pose hanno la chiave vecchia; al PING dopo il telefono prende quella nuova
-    assert wait_until(lambda: p.nonce == r.session_nonce)
+    # il telefono finto corre piu' veloce della rete: la risposta si legge anche dopo la corsa, come fa l'app
+    assert wait_until(lambda: (p.poll(), p.nonce == r.session_nonce)[1])
     assert r.stats.bad_signature >= 1
+    # quante pose della corsa di prima siano gia' passate dipende da quando e' arrivata la risposta: si guarda
+    # che le 30 nuove arrivino tutte, fino all'ultima mandata
     before = r.stats.received
     p.run(0.5, t_from=2.5)
-    assert wait_until(lambda: r.stats.received == before + 30)
+    assert wait_until(lambda: r.latest()[0].seq == p._seq - 1 and r.stats.received >= before + 30)
 
 
 def test_the_app_restarted_from_seq_zero_still_works(rig):
@@ -211,8 +214,10 @@ def test_the_session_number_lost_once_arrives_with_the_next_ping(rig):
         p.run(0.5)  # senza numero di sessione il telefono non manda pose
         time.sleep(0.1)
         assert r.stats.received == 0 and p.waiting == 30
-        p.run(1.5, t_from=0.5)  # al PING dopo arriva
-        assert p.session_ready and wait_until(lambda: r.stats.received > 0)
+        p.run(1.5, t_from=0.5)  # al PING dopo arriva (letta anche dopo la corsa: la rete e' piu' lenta del ciclo)
+        assert wait_until(lambda: (p.poll(), p.session_ready)[1])
+        p.run(0.5, t_from=2.0)  # se la risposta e' arrivata a corsa in piedi, qualche posa e' gia' partita prima
+        assert wait_until(lambda: r.stats.received >= 30 and r.latest()[0].seq == p._seq - 1)
     finally:
         p.close()
 

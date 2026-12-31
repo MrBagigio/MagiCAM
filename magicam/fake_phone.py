@@ -241,7 +241,7 @@ class FakePhone:
             self.run_id = int.from_bytes(signing.new_secret()[:4], "little")
             self.nonce = b""
         self.send(Command.PING)
-        deadline = time.perf_counter() + 0.3
+        deadline = time.perf_counter() + 1.0
         while self.secret is not None and not self.session_ready and time.perf_counter() < deadline:
             self.poll()  # la risposta col numero di sessione; se non arriva, la chiede il PING dopo
             time.sleep(0.002)
