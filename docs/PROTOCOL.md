@@ -160,8 +160,13 @@ Cosa ne segue:
 - App di prima (v2, non firmata) col segreto impostato: rifiutata e contata in `unsigned`, cosi' il pannello
   puo' dire «app vecchia» invece di sembrare muta.
 - Indirizzo falsificato: non c'e' piu' un freno da esaurire, quindi chi falsifica l'indirizzo del telefono
-  non lo tiene fuori. Un saluto vecchio rimandato dall'indirizzo del telefono aggiunge una corsa (se ne
-  tengono 4 per indirizzo, e si butta prima quella che non ha mai portato una posa), non toglie la sua.
+  non lo tiene fuori.
+- La memoria dei ripetuti e' PER CORSA dell'app (una per numero di corsa nella sessione), non per indirizzo:
+  un saluto registrato e rimandato da un altro indirizzo ritrova la stessa corsa, con lo stesso ultimo tempo e
+  lo stesso ultimo `seq`. Un saluto non rende «mittente» nessuno: stats e mirino firmati vanno solo
+  all'indirizzo da cui e' arrivato l'ultimo pacchetto NUOVO e firmato (cosi' il telefono che cambia indirizzo
+  davvero continua a funzionare). Si ricordano 64 corse; a tabella piena si butta prima una che non ha mai
+  portato niente di buono.
 
 Limiti noti: due telefoni con lo stesso segreto non si distinguono (vale la regola di prima: uno solo muove la
 camera). Se l'orologio del PC torna indietro fra uno Start e l'altro, il telefono rifiuta il numero nuovo

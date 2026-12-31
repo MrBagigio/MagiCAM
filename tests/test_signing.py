@@ -266,3 +266,69 @@ def test_without_a_secret_everything_is_as_before():
 
 VETTORE_CHIAVE = "6bc7d2672678aafd4060adc8f3a4d8fb9fc2966340868043277e9ef2ce602dfc"
 VETTORE_FIRMATO = "4d47433203000200030000000000000000000000010000000000000000001e3a9190cd011dfdd5470f5dc62b28ce"
+
+
+# --- riletto dall'altra chat: la memoria dei ripetuti non deve dipendere dall'indirizzo -------------------------------
+
+X_OTHER_IP = ("10.0.0.66", 40001)
+X_OTHER_PORT = (A[0], 40002)
+
+
+def _session(run: int = 7):
+    r = Receiver(port=0, host="127.0.0.1")
+    r.set_secret(SECRET)
+    hello = signing.seal(signing.static_key(SECRET, signing.PHONE_TO_PC), command(Command.PING, run))
+    r._handle(hello, A, 0.0)
+    key = signing.session_key(SECRET, signing.PHONE_TO_PC, r.session_nonce, run)
+    got = []
+    r.on_command = lambda m, a: got.append((m.cmd, a))
+    return r, hello, key, got
+
+
+@pytest.mark.parametrize("thief", [X_OTHER_IP, X_OTHER_PORT])
+def test_recorded_packets_do_not_pass_from_another_address(thief):
+    r, hello, key, got = _session()
+    poses = [signing.seal(key, pose(i, 1.0 + i / 60.0)) for i in range(1, 11)]
+    for i, p in enumerate(poses):
+        r._handle(p, A, 0.01 * i)
+    stop = signing.seal(key, command(Command.REC_STOP, 0, 0.0, seq=5))
+    r._handle(stop, A, 0.2)
+    assert r.stats.received == 10 and [c for c, _ in got] == [Command.REC_STOP]
+    # chi ha registrato tutto rimanda il saluto dal SUO indirizzo, poi il resto; il telefono tace da un minuto
+    r._handle(hello, thief, 60.0)
+    r._handle(stop, thief, 60.1)
+    for i, p in enumerate(poses):
+        r._handle(p, thief, 60.2 + 0.01 * i)
+    assert [c for c, _ in got] == [Command.REC_STOP]
+    assert r.stats.received == 10 and r.stats.replayed == 11
+    # contrasto: il telefono vero, che ha cambiato indirizzo davvero, con pacchetti nuovi passa
+    r._handle(signing.seal(key, pose(11, 70.0)), thief, 120.0)
+    r._handle(signing.seal(key, command(Command.CALIBRATE, 0, 0.0, seq=6)), thief, 120.1)
+    assert r.stats.received == 11 and [c for c, _ in got][-1] is Command.CALIBRATE
+
+
+def test_replayed_hellos_from_many_addresses_do_not_evict_the_real_phone():
+    r, hello, key, _got = _session()
+    r._handle(signing.seal(key, pose(1, 1.0)), A, 0.01)
+    old_runs = [
+        signing.seal(signing.static_key(SECRET, signing.PHONE_TO_PC), command(Command.PING, 5000 + i))
+        for i in range(200)
+    ]
+    for i in range(200):
+        r._handle(hello, (f"10.1.{i // 250}.{i % 250 + 1}", 40000), 0.02)  # lo stesso saluto da 200 indirizzi
+        r._handle(old_runs[i], (f"10.2.{i // 250}.{i % 250 + 1}", 40000), 0.02)  # 200 saluti di corse di prima
+    r._handle(signing.seal(key, pose(2, 1.1)), A, 0.03)
+    assert r.stats.received == 2 and r.stats.bad_signature == 0
+    assert len(r._runs) <= 64
+
+
+def test_a_replayed_hello_does_not_become_the_one_we_answer_to():
+    r, hello, key, _got = _session()
+    r._handle(signing.seal(key, command(Command.CALIBRATE, 0, 0.0, seq=2)), A, 0.01)
+    assert r._last_sender == A
+    r._handle(hello, X_OTHER_IP, 0.02)
+    assert r._last_sender == A
+    assert (
+        r._seal_for(X_OTHER_IP, b"MGC2" + bytes(29)) is None
+    )  # niente stats ne' mirino firmati per chi ha solo salutato
+    assert r._seal_for(A, b"MGC2" + bytes(29)) is not None

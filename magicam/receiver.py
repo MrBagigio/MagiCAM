@@ -37,8 +37,7 @@ STALE_AFTER_S = 0.5  # senza pacchetti per piu' di cosi' lo stato e' «perso»
 PAIR_TTL_S = 3.0  # un abbinamento vale per cosi' tanto dopo l'ultimo PING col codice giusto O l'ultima posa
 RECENT_MAXLEN = 1024  # pose accettate in attesa del tick (~17 s a 60 Hz): la take le vuole TUTTE
 JUMP_SPEED_M_S = 50.0  # oltre, fra due pose vicine, non e' una mano: ARKit si e' riposizionato
-RUNS_PER_ADDRESS = 4  # corse dell'app ricordate per indirizzo (firma v3)
-RUN_TABLE_MAX = 64  # indirizzi ricordati
+RUN_TABLE_MAX = 64  # corse dell'app ricordate in una sessione (firma v3)
 GUESS_BURST = 5  # codici sbagliati che un indirizzo puo' mandare di fila prima del freno
 GUESS_REFILL_S = 2.0  # poi un tentativo ogni cosi' tanto (1 milione di codici: ~23 giorni per provarli tutti)
 GUESS_TABLE_MAX = 256  # indirizzi ricordati dal freno
@@ -107,6 +106,7 @@ class _Run:
     key_out: bytes
     max_t: float = float("-inf")
     last_cmd_seq: int = -1
+    addr: tuple[str, int] | None = None  # da dove e' arrivato l'ultimo pacchetto nuovo e firmato
 
 
 class Receiver:
@@ -129,7 +129,7 @@ class Receiver:
         self._nonce = b""
         self._static_in = b""
         self._session_seq = 0
-        self._runs: dict[tuple[str, int], list[_Run]] = {}
+        self._runs: dict[int, _Run] = {}  # per numero di corsa dell'app, nella sessione in corso
         self._last_sender: tuple[str, int] | None = None
         self._paired: dict[tuple[str, int], float] = {}  # mittente -> perf_counter dell'ultimo token giusto
         self._active: tuple[str, int] | None = None  # l'UNICO mittente le cui pose muovono la camera
@@ -345,43 +345,37 @@ class Receiver:
     def session_nonce(self) -> bytes:
         return self._nonce
 
-    def _run_for(self, addr: tuple[str, int], run_id: int) -> _Run:
-        """La corsa dell'app `run_id` vista da `addr`. Se ne tengono poche per indirizzo: un saluto vecchio
-        rimandato da chi falsifica l'indirizzo aggiunge una corsa, non toglie quella del telefono vero."""
+    def _run_for(self, run_id: int) -> _Run:
+        """La corsa dell'app `run_id` in questa sessione. UNA per numero di corsa, da qualunque indirizzo arrivi:
+        la memoria dei ripetuti sta qui. MISURATO prima della cura: tenuta per indirizzo, un saluto registrato e
+        rimandato da un altro indirizzo faceva nascere una corsa vergine, e REC_STOP e pose registrati passavano."""
         secret = self._secret
         assert secret is not None
         with self._lock:
-            runs = self._runs.get(addr)
-            if runs is None:
-                if len(self._runs) >= RUN_TABLE_MAX:
-                    del self._runs[next(iter(self._runs))]
-                runs = self._runs[addr] = []
-            for run in runs:
-                if run.run_id == run_id:
-                    return run
-            run = _Run(
+            run = self._runs.get(run_id)
+            if run is not None:
+                return run
+            if len(self._runs) >= RUN_TABLE_MAX:
+                # Si butta una corsa che non ha mai portato niente di buono (la piu' vecchia); solo se non ce ne
+                # sono, la piu' vecchia in assoluto. MISURATO prima della cura: 200 saluti di corse di prima
+                # sloggiavano il telefono vero.
+                idle = [k for k, x in self._runs.items() if x.addr is None]
+                del self._runs[idle[0] if idle else next(iter(self._runs))]
+            run = self._runs[run_id] = _Run(
                 run_id,
                 signing.session_key(secret, signing.PHONE_TO_PC, self._nonce, run_id),
                 signing.session_key(secret, signing.PC_TO_PHONE, self._nonce, run_id),
             )
-            runs.append(run)
-            if len(runs) > RUNS_PER_ADDRESS:
-                # si butta la piu' vecchia che non ha mai portato una posa buona; se tutte ne hanno, la piu' vecchia
-                idle = [x for x in runs[:-1] if x.max_t == float("-inf")]
-                runs.remove(idle[0] if idle else runs[0])
             return run
 
     def _seal_for(self, dest: tuple[str, int], data: bytes) -> bytes | None:
-        """Senza segreto il datagramma com'e'; col segreto firmato per l'ultima corsa buona di `dest`, o None."""
+        """Senza segreto il datagramma com'e'; col segreto firmato per la corsa che da `dest` ha mandato l'ultimo
+        pacchetto buono, o None: a chi ha solo salutato non si manda niente di firmato."""
         with self._lock:
             if self._secret is None:
                 return data
-            runs = self._runs.get(dest)
-            if not runs:
-                return None
-            live = [x for x in runs if x.max_t != float("-inf")]
-            key = (live[-1] if live else runs[-1]).key_out
-        return signing.seal(key, data)
+            key = next((x.key_out for x in reversed(self._runs.values()) if x.addr == dest), None)
+        return None if key is None else signing.seal(key, data)
 
     def _handle_signed(self, data: bytes, addr: tuple[str, int], now: float) -> None:
         st = self.stats
@@ -405,10 +399,11 @@ class Receiver:
             if not isinstance(hello, CommandMessage) or hello.cmd is not Command.PING:
                 st.rejected += 1
                 return
-            self._run_for(addr, hello.token)
+            # Un saluto vale per sempre (chiave fissa), quindi chiunque puo' rimandarne uno registrato: non rende
+            # «mittente» nessuno e non tocca la memoria dei ripetuti. Fa solo partire la risposta.
+            self._run_for(hello.token)
             st.commands += 1
             with self._lock:
-                self._last_sender = addr
                 self._session_seq += 1
                 reply = signing.pack_session(secret, self._session_seq, self._nonce, hello.token)
                 sock = self._sock
@@ -419,9 +414,10 @@ class Receiver:
                     log.debug("session number not sent to %s: %s", addr, e)
             return
         with self._lock:
-            runs = list(self._runs.get(addr, ()))
+            runs = list(self._runs.values())
+        runs.sort(key=lambda x: x.addr != addr)  # prima le corse gia' viste da questo indirizzo
         run = None
-        for candidate in reversed(runs):
+        for candidate in runs:
             plain = signing.open_sealed(candidate.key_in, data)
             if plain is not None:
                 run = candidate
@@ -442,12 +438,14 @@ class Receiver:
                 st.replayed += 1
                 return
             run.max_t = msg.t_sensor
+            run.addr = addr  # un pacchetto NUOVO e firmato: il telefono e' qui (anche se ha cambiato indirizzo)
             self._accept_pose(msg, addr, now)
         elif isinstance(msg, CommandMessage):
             if msg.seq <= run.last_cmd_seq:
                 st.replayed += 1
                 return
             run.last_cmd_seq = msg.seq
+            run.addr = addr
             self._dispatch_command(msg, addr, now)
 
     def _handle(self, data: bytes, addr: tuple[str, int], now: float) -> None:
@@ -487,26 +485,25 @@ class Receiver:
 
     def _dispatch_command(self, msg: CommandMessage, addr: tuple[str, int], now: float) -> None:
         """Un comando gia' autenticato (dal codice in v2, dalla firma in v3)."""
-        if True:
-            if msg.cmd is Command.SCALE_SET and not scale_is_valid(msg.value):
-                # MISURATO prima della cura (test C): scala 0 dalla rete fermava il ponte, take compresa
-                self.stats.rejected += 1
-                log.warning("SCALE_SET %r from %s is out of range: ignored", msg.value, addr)
-                return
-            self.stats.commands += 1
-            with self._lock:
-                self._last_sender = addr
-                if msg.cmd is Command.VIEWFINDER:  # una richiesta al ricevitore, non un comando per il ponte
-                    if msg.value > 0:
-                        if len(self._viewfinder) >= 16:  # senza codice chiunque puo' chiedere: la tabella non cresce
-                            self._viewfinder.clear()
-                        self._viewfinder[addr] = now
-                    else:
-                        self._viewfinder.pop(addr, None)
-            if msg.cmd is Command.VIEWFINDER:
-                return
-            if self.on_command is not None:
-                self.on_command(msg, addr)
+        if msg.cmd is Command.SCALE_SET and not scale_is_valid(msg.value):
+            # MISURATO prima della cura (test C): scala 0 dalla rete fermava il ponte, take compresa
+            self.stats.rejected += 1
+            log.warning("SCALE_SET %r from %s is out of range: ignored", msg.value, addr)
+            return
+        self.stats.commands += 1
+        with self._lock:
+            self._last_sender = addr
+            if msg.cmd is Command.VIEWFINDER:  # una richiesta al ricevitore, non un comando per il ponte
+                if msg.value > 0:
+                    if len(self._viewfinder) >= 16:  # senza codice chiunque puo' chiedere: la tabella non cresce
+                        self._viewfinder.clear()
+                    self._viewfinder[addr] = now
+                else:
+                    self._viewfinder.pop(addr, None)
+        if msg.cmd is Command.VIEWFINDER:
+            return
+        if self.on_command is not None:
+            self.on_command(msg, addr)
 
     def _is_paired(self, addr: tuple[str, int], now: float, renew: bool = False) -> bool:
         """Abbinato adesso? Con `renew` l'abbinamento si rinnova nella stessa presa del lock che lo legge."""

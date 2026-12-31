@@ -10,7 +10,7 @@ il ricevitore che con `set_secret` accetta solo pacchetti firmati, il telefono f
 e le regole stanno in `docs/PROTOCOL.md`. Nel prodotto NON e' accesa: nessuno chiama `set_secret`, quindi
 senza segreto tutto va come prima (provato: i 409 test di prima restano verdi).
 
-Misurato, fuori da Maya (`tests/test_signing.py`, 16 test): HMAC-SHA256 contro i casi 1 e 2 della RFC 4231;
+Misurato, fuori da Maya (`tests/test_signing.py`, 20 test): HMAC-SHA256 contro i casi 1 e 2 della RFC 4231;
 un bit cambiato in qualunque punto del pacchetto non passa; rifiutati il pacchetto falso, l'alterato, il
 ripetuto (anche dopo 60 s di silenzio, dove la v2 lo prendeva per un'app ripartita), quello di un'altra
 sessione, quello col verso sbagliato, e l'app di prima non firmata (contata a parte). L'app ripartita da
@@ -20,6 +20,14 @@ tengono piu' fuori il telefono vero (in v2 senza firma il limite resta, e il suo
 una posa: 2,3 microsecondi su questo PC, una corsa sola. Batteria: 14 scenari su 14, due firmati.
 Quattro mutanti (ripetuti non controllati, firma non confrontata, stessa chiave nei due versi, v2 accettata
 col segreto): ognuno fa cadere almeno due test.
+
+Riletta dall'altra chat, quattro difetti, i primi tre dimostrati con un test rosso e poi curati: (1) la
+memoria dei ripetuti era per indirizzo, e un saluto registrato rimandato da un altro IP o da un'altra porta
+faceva ripassare REC_STOP e pose registrati: ora e' per corsa dell'app; il telefono che cambia indirizzo
+davvero, con pacchetti nuovi, passa. (2) 200 saluti di corse di prima sloggiavano il telefono vero dalla
+tabella: ora si butta prima una corsa che non ha portato niente. (3) un saluto rimandato diventava «ultimo
+mittente»: ora no, e a chi ha solo salutato non si firma niente. (4) tolto un `if True:` rimasto.
+Visto e non curato: un pacchetto con una firma sbagliata costa fino a 64 verifiche (una per corsa ricordata).
 
 NON scritto, e serve prima di accenderla: il segreto sul PC (dove sta, chi lo legge) e il pulsante per farne
 uno nuovo; il QR in Maya col suo lettore indipendente nella CI; l'app iOS (portachiavi, camera per il QR, i
