@@ -267,16 +267,20 @@ def _stages(width):
     return {"panel": [w, h], **med, "qt_kB": round(len(data) / 1e3), "maya_kB": round(len(old) / 1e3)}
 
 
+def _costs(name, widths):
+    R[name] = {w: _stages(w) for w in widths}
+    (WORK / "costi_parziali.json").write_text(json.dumps(R, indent=1, default=str), "utf-8")
+
+
 def s_costs():
-    R["leggera"] = {w: _stages(w) for w in (480, 960, 1280)}
+    _costs("leggera", (480, 960, 1280))
 
 
 def s_costs_heavy():
-    ball = cmds.polySphere(r=60, sx=400, sy=250)[0]  # 200 mila triangoli l'una
-    for i in range(9):
-        cmds.move(-320 + 80 * i, 60, -500, cmds.instance(ball)[0])
-    cmds.refresh(force=True)
-    R["2 milioni di triangoli"] = {w: _stages(w) for w in (480, 960)}
+    for i in range(20):  # 20 cubi da 120 mila triangoli
+        cube = cmds.polyCube(w=60, h=60, d=60, sx=100, sy=100, sz=100, ch=False)[0]
+        cmds.move(-330 + 60 * (i % 12), 100 + 70 * (i // 12), -450, cube)
+    _costs("2,4 milioni di triangoli", (960,))
 
 
 STEPS = {
