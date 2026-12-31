@@ -3,6 +3,17 @@
 Una voce per commit che cambia comportamento, in testa: cosa, perche', cosa e' stato misurato, cosa resta aperto.
 «Misurato» vuol dire eseguito, con il numero in `docs/MISURE.md`; altrimenti la voce dice «scritto, non misurato».
 
+### v2 — Obiettivi dal telefono: 24, 35, 50, 85 mm — 2026-12-31
+
+Comando nuovo `lens_set` (10) e bit nuovo `lens refused` (32) nelle stats, cambiati insieme in Python e Swift con
+lo stesso vettore di byte. Sul telefono una riga «Lens» con 24, 35, 50, 85 e «Phone». La regola R5 resta: passa
+solo con «Lens: from the phone» nel pannello; altrimenti il PC lo rifiuta e il banner dice «LENS IS SET IN MAYA».
+L'obiettivo scelto entra nella posa prima di camera e take, quindi dal vivo e nelle chiavi c'e' la stessa focale.
+Tornando a «da Maya» l'obiettivo scelto si dimentica. Focali fuori da 8-400 mm rifiutate. Test rossi prima
+(`tests/test_lens_preset.py`); un comando sconosciuto su un PC di prima e' rifiutato senza errori.
+
+Non misurato: in Maya e su iPhone. Aperto: il pannello non mostra quale obiettivo e' scelto.
+
 ### v2 — iPhone: al ritorno da una chiamata l'app non manda piu' il Recenter — 2026-12-31
 
 Letto: a `sessionInterruptionEnded` l'app segnava «sta rilocalizzando» e, tornato il tracking, mandava Recenter

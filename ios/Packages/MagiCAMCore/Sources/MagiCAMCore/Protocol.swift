@@ -48,6 +48,8 @@ public enum CommandCode: UInt16 {
     case scaleSet = 7
     case ping = 8
     case viewfinder = 9
+    /// value: focale in mm (24, 35, 50, 85); 0 = l'obiettivo vero del telefono. Passa solo con «Lens: from the phone».
+    case lensSet = 10
 }
 
 public struct StatsFlags: OptionSet, Equatable {
@@ -58,6 +60,7 @@ public struct StatsFlags: OptionSet, Equatable {
     public static let recording = StatsFlags(rawValue: 4)
     public static let trackingBad = StatsFlags(rawValue: 8)
     public static let calibrateRefused = StatsFlags(rawValue: 16)
+    public static let lensRefused = StatsFlags(rawValue: 32)
 }
 
 /// Posa del telefono nel mondo ARKit: metri, quaternione (x, y, z, w) unitario.

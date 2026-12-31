@@ -71,6 +71,7 @@ class Command(IntEnum):
     SCALE_SET = 7
     PING = 8
     VIEWFINDER = 9  # value 1: mandami l'immagine della camera; 0: smetti. Va rinnovato.
+    LENS_SET = 10  # value: focale in mm (24, 35, 50, 85...); 0 = l'obiettivo vero del telefono
 
 
 class StatsFlag(IntEnum):
@@ -78,6 +79,7 @@ class StatsFlag(IntEnum):
     FROZEN = 2
     RECORDING = 4
     TRACKING_BAD = 8
+    LENS_REFUSED = 32  # l'ultimo cambio d'obiettivo non e' passato: in Maya la focale la decide Maya
     CALIBRATE_REFUSED = 16  # l'ultimo Calibrate non ha fatto niente (tracking non buono, o nessuna posa)
 
 

@@ -198,6 +198,18 @@ struct ContentView: View {
             .buttonStyle(.bordered)
             .disabled(!manager.isRunning)
 
+            // Obiettivi: passano solo se nel pannello di Maya c'e' «Lens: from the phone» (altrimenti lo dice il banner)
+            HStack {
+                Text("Lens")
+                Spacer()
+                ForEach([24, 35, 50, 85], id: \.self) { mm in
+                    Button("\(mm)") { command(.lensSet, value: Float(mm)) }
+                }
+                Button("Phone") { command(.lensSet, value: 0) }
+            }
+            .buttonStyle(.bordered)
+            .disabled(!manager.isRunning)
+
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
                     Text("Motion scale")

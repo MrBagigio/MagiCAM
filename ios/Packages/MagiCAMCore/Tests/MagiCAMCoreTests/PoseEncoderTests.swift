@@ -36,6 +36,14 @@ final class PoseEncoderTests: XCTestCase {
         XCTAssertEqual(d, Self.data(Self.poseHex))
     }
 
+    // generato da Python (tests/test_lens_preset.py, VETTORE_LENS): seq 7, t 0; lensSet(10); token 123456; 35 mm
+    static let lensHex = "4d474332020002000700000000000000000000000a0040e2010000000c42"
+
+    func testLensCommandMatchesPythonVector() {
+        let m = CommandMessage(seq: 7, tSensor: 0.0, command: .lensSet, token: 123_456, value: 35.0)
+        XCTAssertEqual(PoseEncoder.encode(m), Self.data(Self.lensHex))
+    }
+
     func testCommandMatchesPythonVector() {
         let m = CommandMessage(seq: 3, tSensor: 2.0, command: .scaleSet, token: 0xDEAD_BEEF, value: 0.1)
         let d = PoseEncoder.encode(m)

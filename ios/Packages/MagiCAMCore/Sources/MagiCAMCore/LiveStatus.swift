@@ -60,6 +60,10 @@ public struct LiveStatus: Equatable {
         }
         let counts = "received \(s.received) · lost \(s.lost)"
         let hot = thermal == 2 ? " · phone is warm" : ""
+        if s.flags.contains(.lensRefused) { // R5: l'obiettivo lo decide Maya, salvo scelta del regista nel pannello
+            return LiveStatus(level: .warn, title: "LENS IS SET IN MAYA",
+                              detail: "choose Lens: from the phone on the MagiCAM panel to change it here" + hot)
+        }
         if s.flags.contains(.calibrateRefused) { // il PC lo alza per poco: prima di tutto il resto
             return LiveStatus(level: .warn, title: "CALIBRATE REFUSED",
                               detail: "wait for normal tracking, then press Calibrate again" + hot)

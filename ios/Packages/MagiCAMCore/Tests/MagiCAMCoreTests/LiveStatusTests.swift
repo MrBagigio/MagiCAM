@@ -5,6 +5,14 @@ import XCTest
 @testable import MagiCAMCore
 
 final class LiveStatusTests: XCTestCase {
+    func testALensTheDirectorDidNotAllowIsSaid() {
+        let s = eval(flags: [.calibrated, .lensRefused])
+        XCTAssertEqual(s.level, .warn)
+        XCTAssertEqual(s.title, "LENS IS SET IN MAYA")
+        // contrasto: senza il bit, le stesse condizioni sono verdi
+        XCTAssertEqual(eval(flags: [.calibrated]).title, "LIVE")
+    }
+
     private func stats(_ flags: StatsFlags) -> StatsMessage {
         StatsMessage(seq: 1, tSensor: 0, received: 300, lost: 2, latencyMs: 9, flags: flags)
     }

@@ -21,7 +21,7 @@ import tempfile
 import time
 from collections import deque
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -64,6 +64,7 @@ STATS_PERIOD_S = 0.5
 LENS_FROM_MAYA = "maya"  # R5: la focale resta quella messa in Maya (predefinito)
 LENS_FROM_PHONE = "phone"  # la focale segue quella dell'iPhone, dal vivo e nelle chiavi
 LENS_OPTION_VAR = "magicam_lens_source"  # dove la scelta resta fra una sessione di Maya e l'altra
+LENS_MM_RANGE = (8.0, 400.0)  # focali che un obiettivo vero puo' avere
 CALIBRATE_REFUSAL_SHOWN_S = 3.0  # per quanto le stats dicono al telefono che il Calibrate e' stato rifiutato
 TAKES_GROUP = "magicam_takes_grp"
 TRANSFORM_CHANNELS = tuple(f"{a}{x}" for a in ("translate", "rotate") for x in "XYZ")
@@ -204,6 +205,8 @@ class MayaCameraBridge:
         self._commands: deque[CommandMessage] = deque()
         self._last_stats_sent = 0.0
         self._calibrate_refused_at: float | None = None
+        self.lens_preset_mm: float | None = None  # obiettivo scelto dal telefono; None = quello vero del telefono
+        self._lens_refused_at: float | None = None
         self._stats_seq = 0
         receiver.on_command = self._queue_command  # chiamata nel thread di rete: solo accoda
 
@@ -257,6 +260,8 @@ class MayaCameraBridge:
         if source not in (LENS_FROM_MAYA, LENS_FROM_PHONE):
             raise ValueError(f"lens source must be '{LENS_FROM_MAYA}' or '{LENS_FROM_PHONE}', got {source!r}")
         self.drive_lens = source == LENS_FROM_PHONE
+        if not self.drive_lens:
+            self.lens_preset_mm = None  # tornati a «da Maya»: il telefono non decide piu' niente
 
     # --- R3: guasti -------------------------------------------------------------------------------------------
 
@@ -379,7 +384,8 @@ class MayaCameraBridge:
                 playing = self.recorder.recording and bool(cmds.play(q=True, state=True))
                 frame = float(cmds.currentTime(q=True)) if playing else None
                 last_cam = None
-                for j, msg in enumerate(pending):
+                for j, raw in enumerate(pending):
+                    msg = self._with_lens(raw)
                     cam = self.session.update(msg)
                     self.recorder.add(msg, cam, frame if j == len(pending) - 1 else None)
                     if cam is not None:
@@ -443,6 +449,8 @@ class MayaCameraBridge:
             self.session.freeze()
         elif cmd is Command.UNFREEZE:
             self.session.unfreeze()
+        elif cmd is Command.LENS_SET:
+            self._set_lens_preset(value)
         elif cmd is Command.SCALE_SET:
             try:
                 self.session.set_scale(value)
@@ -747,12 +755,43 @@ class MayaCameraBridge:
 
     # --- stats verso il telefono ---------------------------------------------------------------------------------
 
+    def _set_lens_preset(self, mm: float) -> None:
+        """Obiettivo scelto dal telefono. R5 resta: passa solo se il regista ha messo «Lens: from the phone»."""
+        lo, hi = LENS_MM_RANGE
+        ok = self.drive_lens and (mm == 0.0 or lo <= mm <= hi)  # un NaN non passa nessuno dei due confronti
+        if not ok:
+            self.rejected_commands += 1
+            self._lens_refused_at = time.perf_counter()
+            log.warning("lens %r from the phone refused (lens source: %s)", mm, self.lens_source)
+            return
+        self._lens_refused_at = None
+        self.lens_preset_mm = None if mm == 0.0 else float(mm)
+
+    def _with_lens(self, msg: PoseMessage) -> PoseMessage:
+        """La posa con la focale dell'obiettivo scelto, se ce n'e' uno: camera dal vivo e take dicono lo stesso."""
+        if not self.drive_lens or self.lens_preset_mm is None or msg.image_w <= 0:
+            return msg
+        shape = self._shape()
+        if shape is None:
+            return msg
+        hfa_in = float(_cmds().getAttr(f"{shape}.horizontalFilmAperture"))
+        if hfa_in <= 0.0:
+            return msg
+        return replace(msg, focal_px=self.lens_preset_mm * msg.image_w / (hfa_in * 25.4))
+
     def _maybe_send_stats(self) -> None:
         now = time.perf_counter()
         if now - self._last_stats_sent < STATS_PERIOD_S:
             return
         self._last_stats_sent = now
         st = self.receiver.stats
+        flags = self._stats_flags(now)
+        self._stats_seq += 1
+        msg = StatsMessage(self._stats_seq, now, st.received, st.lost, st.latency_ms, flags)
+        self.receiver.send_to_sender(protocol.pack_stats(msg))
+
+    def _stats_flags(self, now: float | None = None) -> int:
+        now = time.perf_counter() if now is None else now
         s = self.session.state()
         flags = 0
         if s.calibrated:
@@ -765,6 +804,6 @@ class MayaCameraBridge:
             flags |= StatsFlag.TRACKING_BAD
         if self._calibrate_refused_at is not None and now - self._calibrate_refused_at <= CALIBRATE_REFUSAL_SHOWN_S:
             flags |= StatsFlag.CALIBRATE_REFUSED
-        self._stats_seq += 1
-        msg = StatsMessage(self._stats_seq, now, st.received, st.lost, st.latency_ms, flags)
-        self.receiver.send_to_sender(protocol.pack_stats(msg))
+        if self._lens_refused_at is not None and now - self._lens_refused_at <= CALIBRATE_REFUSAL_SHOWN_S:
+            flags |= StatsFlag.LENS_REFUSED
+        return flags

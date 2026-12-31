@@ -39,7 +39,7 @@ Limits on receive (2026-12-31): position within 1000 m per axis, focal length be
 
 | offset | field | type | notes |
 |---|---|---|---|
-| 20 | cmd | u16 | 1 calibrate · 2 recenter · 3 freeze · 4 unfreeze · 5 rec_start · 6 rec_stop · 7 scale_set · 8 ping · 9 viewfinder |
+| 20 | cmd | u16 | 1 calibrate · 2 recenter · 3 freeze · 4 unfreeze · 5 rec_start · 6 rec_stop · 7 scale_set · 8 ping · 9 viewfinder · 10 lens_set |
 | 22 | token | u32 | pairing code; 0 = none |
 | 26 | value | f32 | argument (the scale, for `scale_set`) |
 
@@ -50,7 +50,11 @@ Limits on receive (2026-12-31): position within 1000 m per axis, focal length be
 | 20 | received | u32 | poses accepted since start |
 | 24 | lost | u32 | gaps in `seq` |
 | 28 | latency_ms | f32 | **not a latency**, see below |
-| 32 | flags | u8 | bit0 calibrated · bit1 frozen · bit2 recording · bit3 tracking not normal · bit4 calibrate refused |
+| 32 | flags | u8 | bit0 calibrated · bit1 frozen · bit2 recording · bit3 tracking not normal · bit4 calibrate refused · bit5 lens refused |
+
+`lens_set` (2026-12-31): `value` is a focal length in mm (8 to 400), 0 means the phone's own lens. The PC applies
+it only when the director chose "Lens: from the phone"; otherwise it raises bit5 for 3 s. A PC from before
+rejects command 10 as unknown and carries on; an app from before never sends it and ignores bit5.
 
 `latency_ms` keeps its name so the bytes do not change, but it is not the phone-to-PC latency: the two clocks cannot
 be compared. It is how much later the last pose arrived than the most punctual of the last 120. A constant delay,

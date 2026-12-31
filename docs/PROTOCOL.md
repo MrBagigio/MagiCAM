@@ -61,9 +61,14 @@ contano (`unpaired`), un comando col token sbagliato si conta in `rejected`. Con
 
 | offset | campo | tipo | note |
 |---|---|---|---|
-| 20 | cmd | u16 | 1 calibrate · 2 recenter · 3 freeze · 4 unfreeze · 5 rec_start · 6 rec_stop · 7 scale_set · 8 ping · 9 viewfinder |
+| 20 | cmd | u16 | 1 calibrate · 2 recenter · 3 freeze · 4 unfreeze · 5 rec_start · 6 rec_stop · 7 scale_set · 8 ping · 9 viewfinder · 10 lens_set |
 | 22 | token | u32 | pairing (F4.1); 0 = nessuno |
 | 26 | value | f32 | argomento (per `scale_set` la scala) |
+
+`lens_set` (2026-12-31): `value` e' la focale in mm (da 8 a 400), 0 = l'obiettivo vero del telefono. Il PC la
+applica solo se il regista ha scelto «Lens: from the phone»; altrimenti alza il bit5 delle stats (`lens refused`)
+per 3 s. Un PC di prima rifiuta il comando 10 come sconosciuto e va avanti; un'app di prima non lo manda e
+ignora il bit5.
 
 ## 3 — stats (PC → telefono, 2 Hz), corpo 13 byte, totale 33
 
@@ -72,7 +77,7 @@ contano (`unpaired`), un comando col token sbagliato si conta in `rejected`. Con
 | 20 | received | u32 | pose ricevute dall'avvio |
 | 24 | lost | u32 | buchi di `seq` |
 | 28 | latency_ms | f32 | NON una latenza: ritardo dell'ultima posa sopra il minimo della finestra (vedi sotto) |
-| 32 | flags | u8 | bit0 calibrato · bit1 freeze · bit2 in take · bit3 tracking non normale · bit4 Calibrate rifiutato |
+| 32 | flags | u8 | bit0 calibrato · bit1 freeze · bit2 in take · bit3 tracking non normale · bit4 Calibrate rifiutato · bit5 obiettivo rifiutato |
 
 `latency_ms` tiene il nome per non cambiare il formato, ma non misura la latenza telefono→PC: i due orologi non
 sono confrontabili. E' di quanto l'ultima posa e' arrivata piu' tardi della piu' puntuale delle ultime 120
@@ -146,6 +151,12 @@ il movimento della camera e le immagini del mirino; non puo' cambiarli ne' finge
 
 **Alternativa scartata, se l'abbinamento non deve cambiare.** Tenere il codice a 6 cifre come chiave: ferma chi
 manda pacchetti a caso, non chi ascolta e fa il conto. Non va chiamata sicurezza.
+
+**Se il numero della sessione si perde.** Viaggia su UDP, quindi non si manda una volta sola: il PC lo ripete in
+ogni messaggio di stats (2 al secondo), firmato con la chiave fissa. Finche' il telefono non ne ha uno manda solo
+un saluto firmato una volta al secondo e nessuna posa; il PC scarta le pose firmate con un numero che non e' il
+suo. Se il PC riparte e il numero cambia, il telefono lo vede alla stats dopo e passa a quello nuovo: al massimo
+mezzo secondo di pose scartate, contate.
 
 Non misurato: il costo della firma per posa nel tick di Maya e sul telefono.
 
