@@ -6,7 +6,7 @@ MagiCAM has two parts: a panel inside Autodesk Maya and an app on the iPhone. Bo
 
 | | Status |
 |---|---|
-| Maya 2026 on Windows (Python 3.11, PySide6) | measured with a simulated phone on the same computer, see [`MISURE.md`](MISURE.md): install, panel, every status, one take |
+| Maya 2026 on Windows (Python 3.11, PySide6) | measured with a simulated phone on the same computer, see [`MISURE.md`](MISURE.md): install, panel, every status, takes, viewfinder, QR key |
 | Maya 2025 (Python 3.11, PySide6) | written for it, **not tested** |
 | Maya 2024 (Python 3.10, PySide2) | written for it, **not tested** |
 | Maya on macOS or Linux | **not tested** |

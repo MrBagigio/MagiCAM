@@ -39,7 +39,7 @@ PAIRING_MODES = ("6-digit code", "QR key")
 TIP_PAIRING_MODE = "QR key: every message is signed. The phone scans the QR once. Older apps are refused."
 BTN_SHOW_QR = "Show QR"
 BTN_NEW_KEY = "New key"
-QR_ON = "signed: scan the QR once"
+QR_ON = "QR key"  # corto: nel riquadro del codice (caratteri grandi) la frase di prima usciva tagliata
 CONFIRM_NEW_KEY = "Make a new key? Every phone paired so far will disconnect and must scan the new QR."
 
 
@@ -223,6 +223,7 @@ def notices(
     unrecovered: Sequence[object],
     old_app: int = 0,
     keyed_phone: int = 0,
+    wrong_key: bool = False,
 ) -> list[str]:
     """Cio' che prima stava solo nel registro, che il regista non legge. Lista vuota = niente da dire."""
     out: list[str] = []
@@ -234,6 +235,8 @@ def notices(
         out.append("Recovered from an interrupted recording: " + ", ".join(str(p) for p in recovered))
     if old_app:
         out.append("An older app, or one without the QR key, is trying to connect: update it and scan the QR")
+    if wrong_key:
+        out.append("A phone is using a different QR key: scan the QR shown here again")
     if keyed_phone:
         out.append("A phone is using a QR key: choose QR key here, or remove the key on the phone")
     if unrecovered:

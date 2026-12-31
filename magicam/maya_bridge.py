@@ -96,8 +96,8 @@ def save_lens_source(source: str) -> None:
 def capture_camera_view(camera: str, max_width: int) -> tuple[bytes, int, int] | None:
     """Il JPEG di cio' che un pannello visibile mostra guardando da `camera`, largo al massimo `max_width`.
 
-    None se nessun pannello visibile guarda da quella camera. NON PROVATO in Maya: scritto sulla documentazione
-    di M3dView.readColorBuffer e MImage (resize, writeToFile). Passa da un file temporaneo perche' MImage non
+    None se nessun pannello visibile guarda da quella camera. Provato in Maya 2026 il 2026-12-31 (480x257). Usa
+    M3dView.readColorBuffer e MImage (resize, writeToFile). Passa da un file temporaneo perche' MImage non
     sa scrivere un JPEG in memoria."""
     from maya.api import OpenMaya, OpenMayaUI
 
@@ -191,7 +191,7 @@ class MayaCameraBridge:
         self.rec_from_range_start = True  # R1: ... dall'inizio del range di playback
         self.fault: str | None = None  # R3: perche' il ponte si e' fermato da solo (None = nessun guasto)
         self.calibrate_refusal = ""  # perche' l'ultimo Calibrate non ha fatto niente: "no_pose", "tracking" o ""
-        # mirino sul telefono: spento finche' non lo si accende dal pannello. NON PROVATO in Maya.
+        # mirino sul telefono: spento finche' non lo si accende dal pannello
         self.viewfinder = Viewfinder(lambda width: capture_camera_view(self.camera, width))
         self.rejected_commands = 0  # comandi non validi arrivati al ponte: rifiutati senza fermare niente
         self.last_error: str | None = None  # ultimo errore di una take (salvataggio, bake): lo mostra il pannello
@@ -370,6 +370,13 @@ class MayaCameraBridge:
         """Pacchetti non firmati rifiutati: un'app di prima che prova a collegarsi col QR acceso."""
         return self.receiver.stats.unsigned
 
+    def wrong_key_trying(self, now: float | None = None) -> bool:
+        """Un telefono con una chiave che non e' questa (di solito quella di prima di «New key») sta provando ADESSO."""
+        last = self.receiver.stats.last_bad_signature_mono
+        if self.pairing_mode != "qr" or last is None:
+            return False
+        return (time.perf_counter() if now is None else now) - last <= OLD_APP_NOTICE_S
+
     @property
     def keyed_phone_packets(self) -> int:
         """Pacchetti firmati arrivati mentre si abbina col codice: un telefono che ha la chiave del QR."""
@@ -450,13 +457,15 @@ class MayaCameraBridge:
                 playing = self.recorder.recording and bool(cmds.play(q=True, state=True))
                 frame = float(cmds.currentTime(q=True)) if playing else None
                 last_cam = None
+                msg = pending[-1]
                 for j, raw in enumerate(pending):
                     msg = self._with_lens(raw)
                     cam = self.session.update(msg)
                     self.recorder.add(msg, cam, frame if j == len(pending) - 1 else None)
                     if cam is not None:
                         last_cam = cam
-                msg = pending[-1]
+                # `msg` e' l'ultima posa CON l'obiettivo scelto. MISURATO in Maya 2026 prima della cura: qui si
+                # riprendeva la posa grezza, e con 50 mm scelti la take era a 50 ma la camera dal vivo restava a 27,06.
                 self._applied_seq = msg.seq
                 self.stats.poses += len(pending)
                 if last_cam is not None:

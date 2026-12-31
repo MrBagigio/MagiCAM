@@ -3,6 +3,22 @@
 Una voce per commit che cambia comportamento, in testa: cosa, perche', cosa e' stato misurato, cosa resta aperto.
 «Misurato» vuol dire eseguito, con il numero in `docs/MISURE.md`; altrimenti la voce dice «scritto, non misurato».
 
+### v3 — Punto 12: il telefono finto comanda Maya vero, e quattro difetti trovati li' — 2026-12-31
+
+Banco nuovo `tests_maya/run_maya_vero.py`: apre Maya 2026 con l'interfaccia e preferenze pulite, e un telefono
+finto in un altro processo manda pose, Calibrate, obiettivo e REC, col codice e poi con la chiave letta da OpenCV
+dal QR sullo schermo di Maya. Poi Maya viene chiuso di colpo a meta' take e riaperto.
+
+Curati, tutti visti in Maya e non dai test, che saltavano proprio quel passaggio:
+- **Col QR il mirino non arrivava mai** (0 immagini in 11 s, contro 47 col codice): il ricevitore pretendeva ancora
+  l'abbinamento col codice. Ora 87.
+- **L'obiettivo scelto dal telefono non arrivava alla camera dal vivo**: 50 mm nella take, 27,06 a video. Ora 50 e 50.
+- Dopo «New key» il telefono di prima era rifiutato in silenzio: ora il pannello dice di rifare il QR.
+- Due testi tagliati nel pannello: la riga del QR, e il percorso della take (ora il nome; il percorso sta nel tooltip).
+
+Numeri in `docs/MISURE.md`. Aperto: nella seconda corsa Maya non si e' chiuso da solo entro 40 s a prova finita
+(nella prima si'); causa non cercata. Non misurato: iPhone vero, Wi-Fi vero, Maya 2024 e 2025, scene pesanti.
+
 ### v3 — Firma: l'app iOS prende la chiave dal QR e firma — 2026-12-31
 
 Nell'app, nella sezione Connection e solo a sessione ferma: «Scan the QR from the Maya panel» (la camera si

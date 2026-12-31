@@ -583,7 +583,9 @@ class MagiCamPanel(QtWidgets.QDialog):  # type: ignore[misc]
 
     def _take_summary(self, path: Any) -> str:
         b = self.bridge
-        return T.take_summary(path, b.auto_bake, b.last_bake_keys, b.last_bake_mode, b.last_take_camera)
+        self.take_status.setToolTip(str(path))  # il percorso intero qui: nella riga veniva tagliato
+        name = getattr(path, "name", path)
+        return T.take_summary(name, b.auto_bake, b.last_bake_keys, b.last_bake_mode, b.last_take_camera)
 
     def _set_filter(self, on: bool) -> None:
         self.session.filter_enabled = bool(on)
@@ -695,6 +697,7 @@ class MagiCamPanel(QtWidgets.QDialog):  # type: ignore[misc]
             jumps=st.jumps,
             recovered=[p.name for p in getattr(self.bridge, "recovered_takes", [])],
             unrecovered=[p.name for p in getattr(self.bridge, "unrecovered_takes", [])],
+            wrong_key=self.bridge.wrong_key_trying(),
             old_app=self.bridge.old_app_packets if self.bridge.old_app_trying() else 0,
             keyed_phone=self.bridge.keyed_phone_packets if self.bridge.keyed_phone_trying() else 0,
         )

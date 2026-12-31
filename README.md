@@ -34,6 +34,7 @@ license, so each part can be read, changed and reused.
 | Simulated phone to Maya 2026, 60 Hz for 60 s, same PC | 3600 of 3600 poses received |
 | Simulated phone to Maya camera, same PC, delay | median 8.7 ms, 95th percentile 16.4 ms |
 | Recording on the timeline, one camera per take | measured in Maya 2026 with the simulated phone |
+| Viewfinder, lens choice, QR key and take recovery after a killed Maya | measured in Maya 2026 with the simulated phone (31 December 2026): 1 m of phone travel gives 100 cm of camera, about 8 viewfinder images per second, 0 of 1320 poses lost on the same PC |
 | Installer and English panel, every status and one take | measured in Maya 2026 with the simulated phone |
 
 **Not tested yet:**

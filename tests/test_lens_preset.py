@@ -101,4 +101,19 @@ def test_the_command_on_the_wire_and_an_unknown_one():
     assert r.stats.rejected == 1 and r.stats.internal_errors == 0
 
 
+def test_the_tick_gives_the_live_camera_the_same_lens_as_the_take(rig, monkeypatch):
+    """Trovato in Maya 2026: la take a 50 mm, la camera dal vivo a 27,06. Le prove qui sopra saltavano il tick."""
+    b, focal = rig
+    b.lens_source = maya_bridge.LENS_FROM_PHONE
+    waiting = [pose(1, 1.0), pose(2, 1.02)]
+    monkeypatch.setattr(b.receiver, "drain_recent", lambda: waiting)
+    b.session.calibrate(HERE, HERE)
+    b.tick()
+    assert b.fault is None and focal[-1] == pytest.approx(1500.0 * HFA_IN * 25.4 / 1920)  # senza scelta: il telefono
+    b.handle_command(Command.LENS_SET, 50.0)
+    waiting[:] = [pose(3, 1.04), pose(4, 1.06)]
+    b.tick()
+    assert b.fault is None and focal[-1] == pytest.approx(50.0)
+
+
 VETTORE_LENS = "4d474332020002000700000000000000000000000a0040e2010000000c42"

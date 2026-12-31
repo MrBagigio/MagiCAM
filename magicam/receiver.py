@@ -63,6 +63,7 @@ class Stats:
     signed_without_key: int = 0  # SENZA segreto: pacchetti firmati (v3) di un telefono che ha la chiave
     last_signed_without_key_mono: float | None = None
     bad_signature: int = 0  # firmati con una chiave che non e' la nostra, o alterati in viaggio
+    last_bad_signature_mono: float | None = None
     replayed: int = 0  # firmati bene ma gia' visti o piu' vecchi dell'ultimo: ripetuti, o arrivati tardi
     jumps: int = 0  # pose a piu' di JUMP_SPEED_M_S dalla precedente: contate, non scartate
     unread_dropped: int = 0  # pose buttate perche' nessuno le ha prese in tempo (Maya fermo oltre ~17 s)
@@ -243,7 +244,9 @@ class Receiver:
             asked = self._viewfinder.get(dest)
             if asked is None or now - asked > VIEWFINDER_TTL_S:
                 return None
-            if self._expected_token is not None:
+            # Col QR non c'e' un codice da abbinare: `_active` lo diventa solo chi manda pose firmate. MISURATO in Maya
+            # 2026 prima della cura: col QR acceso il mirino non partiva mai, 0 immagini in 11 s contro 47 col codice.
+            if self._secret is None and self._expected_token is not None:
                 paired = self._paired.get(dest)
                 if paired is None or now - paired > PAIR_TTL_S:
                     return None
@@ -431,6 +434,7 @@ class Receiver:
                 break
         if run is None or plain is None:
             st.bad_signature += 1
+            st.last_bad_signature_mono = now
             return
         try:
             msg = protocol.unpack(plain)

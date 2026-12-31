@@ -250,3 +250,29 @@ def test_a_phone_with_a_key_while_maya_is_on_the_code_is_said_in_the_panel(monke
     r._handle(pose(1, 1.0), A, 200.0)
     r._handle(b"\x00" * 46, A, 200.0)
     assert b.keyed_phone_packets == 1 and not b.keyed_phone_trying(now=200.5)
+
+
+def test_the_viewfinder_reaches_a_phone_paired_with_the_qr(monkeypatch, tmp_path):
+    """Trovato in Maya 2026: il pannello tiene il suo codice, e col QR acceso il mirino lo pretendeva ancora."""
+    b, r, _calls = bridge(monkeypatch)
+    b.require_token(123456)
+    b.use_qr_pairing(tmp_path / "secret.key")
+    key = signed_phone(r)
+    r._handle(signing.seal(key, pose(1, 1.0)), A, 0.01)
+    assert r.viewfinder_target(0.02) is None  # contrasto: non l'ha ancora chiesto
+    r._handle(signing.seal(key, command(Command.VIEWFINDER, 0, 1.0, seq=2)), A, 0.02)
+    assert r.viewfinder_target(0.03) == A
+
+
+def test_a_phone_with_the_key_of_before_is_said_in_the_panel(monkeypatch, tmp_path):
+    b, r, _calls = bridge(monkeypatch)
+    b.use_qr_pairing(tmp_path / "secret.key")
+    key = signed_phone(r)
+    r._handle(signing.seal(key, pose(1, 1.0)), A, 100.0)
+    assert r.stats.received == 1 and not b.wrong_key_trying(now=100.1)
+    b.renew_secret()
+    r._handle(signing.seal(key, pose(2, 1.1)), A, 101.0)
+    assert r.stats.received == 1 and b.wrong_key_trying(now=101.5)
+    assert not b.wrong_key_trying(now=130.0)  # ha smesso: l'avviso si spegne
+    said = T.notices(unread_dropped=0, jumps=0, recovered=[], unrecovered=[], wrong_key=True)
+    assert any("different QR key" in line for line in said), said
