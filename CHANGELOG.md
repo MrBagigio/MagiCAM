@@ -3,6 +3,25 @@
 Una voce per commit che cambia comportamento, in testa: cosa, perche', cosa e' stato misurato, cosa resta aperto.
 «Misurato» vuol dire eseguito, con il numero in `docs/MISURE.md`; altrimenti la voce dice «scritto, non misurato».
 
+### v3 — Firma: il segreto sul PC (non ancora accesa) — 2026-12-31
+
+`magicam/secret_store.py`: il segreto sta in UN file nella cartella di configurazione dell'utente
+(`%APPDATA%/MagiCAM/secret.key`, altrove `~/.config/magicam/secret.key`), mai accanto alla scena o alle take.
+In chiaro: lo legge chi puo' leggere quel file. Fuori da Windows nasce 0600 in una cartella 0700; su Windows
+vale il permesso ereditato dal profilo, e qui non si tocca nessuna ACL. `renew` ne fa uno nuovo al posto di
+quello di prima; passato a `Receiver.set_secret`, i telefoni di prima sono rifiutati. Un file rovinato e' un
+errore, non si sostituisce da solo. Nessuno lo chiama ancora dal ponte: la firma resta spenta.
+
+Misurato (`tests/test_secret_store.py`, test rossi prima): creato una volta e riletto; file rovinato = errore
+che non mostra il contenuto; segreto nuovo = telefono di prima rifiutato, quello nuovo collegato; il segreto,
+in otto scritture diverse (byte, esadecimale, i 26 caratteri con e senza trattini...), non sta nel registro a
+livello DEBUG, in cio' che si stampa, negli errori, nella take, nel suo diario. Contrasto: la stessa ricerca lo
+trova nel file del segreto. Tre perdite rimesse apposta (nel registro, nell'errore, nel diario): ognuna fa
+cadere un test. I permessi 0600/0700 li prova solo la CI su Linux (in locale, Windows, il test e' saltato).
+
+Non misurato: il permesso su Windows; niente in Maya. Non scritto: il codificatore QR e il suo lettore
+indipendente; la misura dei pacchetti con firma sbagliata; pannello, ponte, app iOS.
+
 ### v3 — Firma dei messaggi: libreria, ricevitore e telefono finto (non ancora accesa) — 2026-12-31
 
 L'utente ha scelto il QR. Primo pezzo, che regge da solo: `magicam/signing.py` (solo `hmac` e `hashlib`),
