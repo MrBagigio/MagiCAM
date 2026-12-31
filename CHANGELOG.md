@@ -17,7 +17,7 @@ chiesta, a chi ha il codice sbagliato, a chi ha solo mandato un comando, a richi
 nuovo; niente cattura a mirino spento o senza richiesta; ritmo limitato (cattura da 50 ms: una ogni 200 ms);
 cattura rotta tre volte spegne il mirino e il ponte continua. Due mutanti del destinatario: il primo faceva
 fallire 2 test, il secondo («anche a chi ha mandato l'ultimo comando») passava: aggiunto il test che lo ferma.
-pytest 351 verdi, ruff e mypy puliti. Swift, letto dalla CI su 00fefe5 (corsa 52952184648): 25 test su 26 verdi, rosso `testFrameChunkMatchesPythonVector` con «badFrame»; build dell'app saltata. Causa dimostrata: il vettore scritto nel test Swift aveva un byte di troppo (40 invece di 39) e anche `magicam.protocol.unpack` lo rifiuta («chunk 256 of 512»): sbagliato il test, non il decodificatore. Vettore rigenerato dai byte di Python.
+pytest 351 verdi, ruff e mypy puliti. Swift, letto dalla CI su 00fefe5 (corsa 52952184648): 25 test su 26 verdi, rosso `testFrameChunkMatchesPythonVector` con «badFrame»; build dell'app saltata. Causa dimostrata: il vettore scritto nel test Swift aveva un byte di troppo (40 invece di 39) e anche `magicam.protocol.unpack` lo rifiuta («chunk 256 of 512»): sbagliato il test, non il decodificatore. Vettore rigenerato dai byte di Python. Su 772cbac la CI e' verde: test Swift, build non firmata dell'app (schermo e ricezione compilano) e Python su Linux e Windows, 3.10 e 3.11.
 
 **Non misurato.** La cattura in Maya (`M3dView.readColorBuffer`, `MImage.writeToFile`): scritta sulla
 documentazione, mai eseguita; non si sa quanto costa ne' se l'immagine esce dritta. L'immagine su un iPhone vero.
