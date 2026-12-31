@@ -83,7 +83,8 @@ class Pacer:
     def note(self, cost_s: float, now: float) -> None:
         # il passo si conta dall'appuntamento, non dal tick che lo coglie: a 60 Hz 40 ms diventavano 50, 20 immagini
         period = 1.0 / self.max_fps
-        self._next_at = max(max(self._next_at, now - period) + period, now + cost_s / self.max_share)
+        start = self._next_at if now - self._next_at < period else now
+        self._next_at = max(start + period, now + cost_s / self.max_share)
 
 
 class Viewfinder:
