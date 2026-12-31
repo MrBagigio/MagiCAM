@@ -3,6 +3,20 @@
 Una voce per commit che cambia comportamento, in testa: cosa, perche', cosa e' stato misurato, cosa resta aperto.
 «Misurato» vuol dire eseguito, con il numero in `docs/MISURE.md`; altrimenti la voce dice «scritto, non misurato».
 
+### v3 — Mirino piu' fluido e grande, e l'orizzonte dritto — 2026-12-31
+
+Mirino: il main thread di Maya legge solo i pixel (3,4 ms); riduzione, JPEG (`encode_jpeg`, con Qt) e invio a gruppi di 8
+pezzi stanno in un thread, un'immagine alla volta: se e' occupato si salta, niente coda. Tetti da 10 a 25 immagini al
+secondo e da 480 a 960 pixel. In Maya 2026: 22,5 al secondo contro circa 8; pausa massima del tick da 97 a 47-54 ms.
+
+Orizzonte, difetto trovato rivedendo la vista da regia: Calibrate legava la posa INTERA, quindi col telefono inclinato di
+20 gradi una panoramica di 90 dava un orizzonte storto di 20, e salire muoveva la camera in diagonale. Ora si prendono
+posizione e direzione, l'inclinazione e' sempre quella vera. **Cambia**: a Calibrate la camera prende l'inclinazione del
+telefono, non tiene quella che aveva in Maya; lo stesso quando si rilascia Freeze. `level_horizon=False` torna a prima.
+
+Aperto: un inciampo di Maya di 0,1 s, fuori dal nostro tick, accorcia la take di 2 fotogrammi (vedi MISURE). NON
+misurato: iPhone, Wi-Fi vero, quante immagini si vedono davvero sul telefono, Maya 2024 (ramo PySide2 di `encode_jpeg`).
+
 ### v3 — La camminata intera, e le take che scattavano — 2026-12-31
 
 Traiettoria nuova `fake_phone.operator_walk` (20 s: passi, panoramica camminando, frenata, inclinazione, panoramica a

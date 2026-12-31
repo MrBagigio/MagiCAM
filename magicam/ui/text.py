@@ -53,7 +53,7 @@ BTN_STOP = "Stop"
 # --- camera ---
 GROUP_CAMERA = "Camera"
 BTN_CALIBRATE = "Calibrate"
-TIP_CALIBRATE = "Ties the phone's pose right now to the camera's pose right now"
+TIP_CALIBRATE = "Ties the phone's position and heading right now to the camera's; the tilt is the phone's own"
 BTN_RECENTER = "Recenter"
 TIP_RECENTER = "Restarts from the current position, without a jump"
 BTN_FREEZE = "Freeze"

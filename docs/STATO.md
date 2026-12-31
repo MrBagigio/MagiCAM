@@ -32,8 +32,9 @@ ciak, take, mirino, QR letto dallo schermo, chiave nuova e recupero dopo un Maya
 Camminata intera (`tests_maya/run_camminata.py`): entro 2 cm e 2 gradi, scatto fra fotogrammi sotto 0,4 cm.
 Aperto: a fine banco Maya spesso non si chiude da solo (nessun thread rimasto e' di MagiCAM); se Maya si blocca mentre
 gira, la take scorre piu' in fretta del vero.
-Prossimo (chiesto dall'utente): mirino piu' fluido e grande (oggi tetto di 10 immagini al secondo e 480 pixel in
-`viewfinder.py`), app in orizzontale a tutto schermo, piu' funzioni di ARKit.
+Mirino: 22-23 immagini al secondo a 960 pixel in Maya 2026, telefono finto sullo stesso PC. Orizzonte dritto comunque
+si tenga il telefono a Calibrate (`tests/test_orizzonte.py`).
+Prossimo (chiesto dall'utente): memoria della stanza (ARWorldMap), altezza vera dal pavimento, poi LiDAR.
 
 Misurato in Maya 2026: installazione e pannello in ogni stato col telefono finto (30/12); collegamento con un
 iPhone vero a 30 Hz, sulla build di ottobre (16/10). Il resto e' misurato fuori da Maya, coi test.
