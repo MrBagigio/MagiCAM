@@ -66,15 +66,24 @@ final class ScreensTests: XCTestCase {
         return c.exists ? c : app.tables.firstMatch
     }
 
+    /// Trascina il modulo di un passo corto e si ferma li', senza inerzia. Nel quinto giro swipeUp e swipeDown, col
+    /// mirino acceso (modulo alto un terzo dello schermo), saltavano da cima a fondo: «Stop», a meta', non si vedeva mai.
+    /// Il dito sta sul margine sinistro, fuori dalle righe, per non toccare cursori e campi.
+    private func scrollForm(down: Bool) {
+        let from = form.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: down ? 0.85 : 0.25))
+        let to = form.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: down ? 0.25 : 0.85))
+        from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .default, thenHoldForDuration: 0.2)
+    }
+
     private func tapButton(_ label: String) {
         // il modulo scorre: un bottone fuori schermo non esiste finche' non ci si arriva
         let button = app.buttons[label].firstMatch
-        for step in 0..<18 {
+        for step in 0..<36 {
             if button.exists && button.isHittable {
                 button.tap()
                 return
             }
-            if step < 6 { form.swipeUp() } else { form.swipeDown() }
+            scrollForm(down: step < 12)
         }
         XCTFail("manca il bottone «\(label)»")
     }

@@ -73,6 +73,10 @@ secondo giro, a8474e2). Perche' «Stop» non si trovi non e' stato capito: puo' 
 mirino acceso al modulo resta poco schermo). Quindi REC che non mente, altezza fissa, porta e «Close» sono
 SCRITTI e compilano, non visti.
 
+Dopo il quinto giro, letto il registro: «Stop» e' cercato dopo ognuno dei 18 scorrimenti e non si incontra mai. Gli
+scorrimenti veloci, col modulo alto un terzo dello schermo, vanno da cima a fondo senza fermarsi a meta'. La prova ora
+trascina a passi corti e senza inerzia. L'esito del sesto giro si scrive dopo averlo letto.
+
 Non prova: ARKit, la camera, il QR letto davvero, la rete vera, Maya e il suo ponte, un iPhone vero.
 
 ### v3 — Firma: l'app iOS prende la chiave dal QR e firma — 2026-12-31
