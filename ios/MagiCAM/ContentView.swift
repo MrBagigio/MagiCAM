@@ -197,7 +197,7 @@ struct ContentView: View {
             if let s = freshStats {
                 row("Received by the PC", "\(s.received)")
                 row("Lost", "\(s.lost)")
-                row("Latency (PC estimate)", String(format: "%.0f ms", s.latencyMs))
+                row("Extra delay (not latency)", String(format: "%.0f ms", s.latencyMs))
                 row("Maya", mayaText(s.flags))
             } else {
                 row("From the PC", manager.isRunning ? "no reply (freeze/rec shown = requested, not confirmed)" : "—")

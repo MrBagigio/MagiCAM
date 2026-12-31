@@ -19,6 +19,9 @@ public final class UDPLink {
     // e sotto lo STESSO lock il saluto a .ready e ogni send, cosi' nessuna posa entra in coda prima del saluto.
     private let lock = NSLock()
     private var connection: NWConnection?
+    private var receiving = false // un solo giro di ricezione per connessione, anche se torna .ready piu' volte
+    /// Quanto si aspetta prima di riaprire una connessione guasta.
+    private static let reopenAfter: TimeInterval = 1
     private var _state: State = .idle
 
     public var state: State {
@@ -47,15 +50,26 @@ public final class UDPLink {
     /// Anche un endpoint Bonjour (`.service`): Network.framework lo risolve da solo.
     public func connect(to endpoint: NWEndpoint) {
         disconnect()
+        open(endpoint, replacing: nil)
+    }
+
+    /// Con `old` la sostituzione e' un passo solo sotto lock: uno Stop arrivato intanto vince, e non si riapre.
+    private func open(_ endpoint: NWEndpoint, replacing old: NWConnection?) {
         let conn = NWConnection(to: endpoint, using: .udp)
         conn.stateUpdateHandler = { [weak self, weak conn] st in
             guard let self = self, let conn = conn else { return }
             self.handle(st, from: conn)
         }
         lock.lock()
+        if let old = old, old !== connection {
+            lock.unlock()
+            return
+        }
         connection = conn
+        receiving = false
         lock.unlock()
-        setState(.connecting)
+        old?.cancel()
+        setState(.connecting, from: conn)
         conn.start(queue: queue)
     }
 
@@ -67,16 +81,22 @@ public final class UDPLink {
     }
 
     func handle(_ st: NWConnection.State, from conn: NWConnection) {
+        // Gli avvisi di una connessione gia' sostituita non contano: il suo .cancelled arriva anche dopo che la
+        // nuova e' pronta, e la spegneva.
+        guard conn === current else { return }
         switch st {
         case .setup, .preparing:
-            setState(.connecting)
+            setState(.connecting, from: conn)
         case .ready:
             becomeReady(conn)
-            receiveLoop()
-        case .waiting(let err), .failed(let err):
-            setState(.failed(err.localizedDescription))
+            startReceiving(conn)
+        case .waiting(let err): // torna .ready da sola quando la rete c'e'
+            setState(.failed(err.localizedDescription), from: conn)
+        case .failed(let err): // definitivo per Network.framework: ne serve una nuova
+            setState(.failed(err.localizedDescription), from: conn)
+            reopenLater(conn)
         case .cancelled:
-            setState(.idle)
+            setState(.idle, from: conn)
         @unknown default:
             break
         }
@@ -115,11 +135,24 @@ public final class UDPLink {
         onState?(.ready)
     }
 
-    private func receiveLoop() {
+    /// Riapre verso lo stesso indirizzo, se nel frattempo nessuno ha premuto Stop o si e' collegato altrove.
+    private func reopenLater(_ conn: NWConnection) {
+        queue.asyncAfter(deadline: .now() + Self.reopenAfter) { [weak self, weak conn] in
+            guard let self = self, let conn = conn else { return }
+            self.open(conn.endpoint, replacing: conn)
+        }
+    }
+
+    private func startReceiving(_ conn: NWConnection) {
         lock.lock()
-        let conn = connection
+        let start = conn === connection && !receiving
+        if start { receiving = true }
         lock.unlock()
-        conn?.receiveMessage { [weak self, weak conn] data, _, _, error in
+        if start { receiveNext(conn) }
+    }
+
+    private func receiveNext(_ conn: NWConnection) {
+        conn.receiveMessage { [weak self, weak conn] data, _, _, error in
             guard let self = self, let conn = conn else { return }
             self.received(data, self.receiveError(error), from: conn)
         }
@@ -129,16 +162,24 @@ public final class UDPLink {
     var receiveError: (NWError?) -> NWError? = { $0 }
 
     private func received(_ data: Data?, _ error: NWError?, from conn: NWConnection) {
+        guard conn === current else { return }
         if let data = data, !data.isEmpty {
             onReceive?(data)
         }
-        if error == nil, state == .ready {
-            receiveLoop()
+        if error == nil {
+            receiveNext(conn)
+        } else { // la ricezione finiva qui, e il telefono non sentiva piu' il PC: si riapre
+            reopenLater(conn)
         }
     }
 
-    private func setState(_ s: State) {
+    /// Con `conn` lo stato cambia solo se quella e' ancora la connessione in uso.
+    private func setState(_ s: State, from conn: NWConnection? = nil) {
         lock.lock()
+        if let conn = conn, conn !== connection {
+            lock.unlock()
+            return
+        }
         _state = s
         lock.unlock()
         onState?(s)

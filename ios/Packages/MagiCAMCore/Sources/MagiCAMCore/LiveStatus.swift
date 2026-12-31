@@ -60,6 +60,10 @@ public struct LiveStatus: Equatable {
         }
         let counts = "received \(s.received) · lost \(s.lost)"
         let hot = thermal == 2 ? " · phone is warm" : ""
+        if s.flags.contains(.calibrateRefused) { // il PC lo alza per poco: prima di tutto il resto
+            return LiveStatus(level: .warn, title: "CALIBRATE REFUSED",
+                              detail: "wait for normal tracking, then press Calibrate again" + hot)
+        }
         if !s.flags.contains(.calibrated) {
             return LiveStatus(level: .warn, title: "CONNECTED · CALIBRATE", detail: counts + hot)
         }
