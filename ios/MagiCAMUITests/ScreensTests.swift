@@ -67,7 +67,11 @@ final class ScreensTests: XCTestCase {
                 button.tap()
                 return
             }
-            if step < 5 { app.swipeUp() } else { app.swipeDown() }
+            // si trascina nella parte BASSA dello schermo: col mirino acceso il centro e' l'immagine, che non scorre
+            // (VISTO nel terzo giro: la prova restava in fondo al modulo e non trovava piu' i bottoni)
+            let low = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9))
+            let mid = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.68))
+            if step < 5 { low.press(forDuration: 0.05, thenDragTo: mid) } else { mid.press(forDuration: 0.05, thenDragTo: low) }
         }
         XCTFail("manca il bottone «\(label)»")
     }

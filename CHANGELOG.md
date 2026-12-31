@@ -24,6 +24,18 @@ Difetto VISTO e curato: dopo «Use» la tastiera restava aperta e copriva Start 
 Nel secondo giro mancavano, per colpa della prova: l'immagine del mirino (il regista aspettava una richiesta
 che il ricevitore tiene per se') e l'avviso «No signed answer» (Start era sotto la tastiera).
 
+Terzo giro (331de05): il mirino mostra l'immagine mandata dal ricevitore vero (489 immagini), col formato
+2,39 scelto. Ma la prova e' ROSSA: col mirino acceso restava in fondo al modulo e non trovava piu' i bottoni,
+quindi le schermate della chiave e della sessione firmata in quel giro mancano (ci sono nel secondo). Curata
+la prova (trascina nella parte bassa dello schermo); il quarto giro NON e' stato letto: il lavoro `simulator`
+e' da considerare rosso finche' qualcuno non lo legge.
+
+Visto nelle schermate e NON curato: (1) nel simulatore «ARKit world tracking here: NOT supported»; (2) il foglio
+del QR non ha un bottone per chiudere, solo il gesto verso il basso; (3) col codice, 80-86 pose arrivano «non
+abbinate» a meta' sessione e il banner le conta come perse: causa non trovata; (4) col mirino acceso al modulo
+resta meno di meta' schermo; (5) nella build di prova «Tracking ARKit: normal» lo dice la sorgente finta.
+Mai viste: l'avviso «No signed answer from Maya» e la schermata 2,39 con le bande (non guardata).
+
 Non prova: ARKit, la camera, il QR letto davvero, la rete vera, Maya e il suo ponte, un iPhone vero.
 
 ### v3 — Firma: l'app iOS prende la chiave dal QR e firma — 2026-12-31

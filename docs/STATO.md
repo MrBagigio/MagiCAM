@@ -114,3 +114,12 @@ NON misurato, e va scritto cosi' ovunque:
 > CHANGELOG con misurato e non misurato, un commit. Niente push, niente Maya sul PC e niente installazioni senza
 > il si' dell'utente nella tua chat. Alla fine aggiorna questo STATO riscrivendolo e manda un solo messaggio con
 > sha ed esito a chi ti ha dato l'incarico.
+
+## Punto 10, app nel simulatore in CI: APERTO (ramo `simulatore/app-in-ci`, PR 21)
+
+Fatto: sorgente di pose finta solo in Debug, prova XCUITest, lato PC col ricevitore vero, schermate come
+artefatto. Misurato nel secondo giro: app e ricevitore si parlano col codice e con la firma (chiave finta).
+Da fare, in ordine: leggere il quarto giro della CI (la prova era rossa al terzo); guardare una per una le
+schermate che mancano (avviso della chiave senza risposta, 2,39 con le bande); trovare la causa delle 80
+pose «non abbinate» a meta' sessione col codice; bottone per chiudere il foglio del QR. Il dettaglio sta nel
+CHANGELOG, voce «Punto 10». Poi i punti 15 e 17, non cominciati.
