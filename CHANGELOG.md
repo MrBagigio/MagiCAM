@@ -11,6 +11,24 @@ solo se firmato, per questa corsa e piu' nuovo). `SigningTests.swift` usa gli es
 `magicam.signing`, e un test in Python li tiene fermi dall'altro lato; HMAC contro la RFC 4231.
 L'app NON lo usa ancora: mancano il collegamento a `UDPLink`, il portachiavi, la camera per il QR e il campo
 per i 26 caratteri. Swift si compila e si prova solo nella CI.
+### v3 — Firma: quattro difetti della rilettura e la prova del permesso di Windows — 2026-12-31
+
+Dimostrati col test rosso prima della cura (4 rossi su 4), poi sei mutanti, sei uccisi.
+- Il permesso di Windows andava all'utente letto dall'ambiente (`getpass`): con LOGNAME o USERNAME sbagliati
+  icacls falliva (1332) e il QR non si accendeva. Ora si usa il SID del processo, chiesto a Windows.
+- L'avviso «app vecchia» restava acceso per sempre dopo un solo pacchetto non firmato. Ora segue il tempo:
+  si spegne 5 s dopo l'ultimo (`old_app_trying`). Il contatore resta.
+- Se l'ora di sessione non si salva, la cura dell'orologio spariva in silenzio. Ora una riga nel registro, senza
+  segreto, che dice cosa fare.
+- Su un disco senza collegamenti fisici il segreto non si creava («not written»). Ora un'altra via che non
+  sovrascrive: rinomina su Windows, creazione esclusiva altrove.
+- La prova del permesso era rossa nella CI di Windows per colpa della prova: `Get-Acl` la' tornava vuoto, e
+  il testo SDDL abbrevia i SID noti. Ora legge le voci una per una coi SID per intero e pretende esattamente
+  sistema, amministratori e l'utente detto da `whoami`.
+
+Non misurato: un disco vero senza collegamenti fisici (il test finge l'errore di `os.link`); un account di
+dominio. Limite: fuori da Windows, senza collegamenti, fra la creazione del file e la scrittura un altro Maya
+puo' leggerlo vuoto per un istante (errore detto, non un segreto sbagliato).
 
 ### v3 — Firma: il QR come scelta nel pannello, e quattro limiti curati — 2026-12-31
 
