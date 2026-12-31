@@ -35,6 +35,18 @@ BTN_NEW_CODE = "New"
 CHK_PAIRING = "Required"
 TIP_PAIRING = "Off = any phone on the network can move the camera"
 PAIRING_OPEN = "open to the whole network"
+PAIRING_MODES = ("6-digit code", "QR key")
+TIP_PAIRING_MODE = "QR key: every message is signed. The phone scans the QR once. Older apps are refused."
+BTN_SHOW_QR = "Show QR"
+BTN_NEW_KEY = "New key"
+QR_ON = "signed: scan the QR once"
+CONFIRM_NEW_KEY = "Make a new key? Every phone paired so far will disconnect and must scan the new QR."
+
+
+def qr_caption(key_text: str) -> str:
+    return f"Scan this with the MagiCAM app, or type the key by hand:\n{key_text}\nAnyone who sees it can connect."
+
+
 BTN_START = "Start"
 BTN_STOP = "Stop"
 
@@ -204,7 +216,7 @@ def status_line(
 
 
 def notices(
-    *, unread_dropped: int, jumps: int, recovered: Sequence[object], unrecovered: Sequence[object]
+    *, unread_dropped: int, jumps: int, recovered: Sequence[object], unrecovered: Sequence[object], old_app: int = 0
 ) -> list[str]:
     """Cio' che prima stava solo nel registro, che il regista non legge. Lista vuota = niente da dire."""
     out: list[str] = []
@@ -214,6 +226,8 @@ def notices(
         out.append(f"{jumps} sudden jumps in the tracking: check the camera position, calibrate again if needed")
     if recovered:
         out.append("Recovered from an interrupted recording: " + ", ".join(str(p) for p in recovered))
+    if old_app:
+        out.append("An older app, or one without the QR key, is trying to connect: update it and scan the QR")
     if unrecovered:
         out.append("Could not be recovered, left in the takes folder: " + ", ".join(str(p) for p in unrecovered))
     return out

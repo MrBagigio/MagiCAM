@@ -26,7 +26,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from magicam import protocol
+from magicam import protocol, qr, secret_store, signing
 from magicam.discovery import Advertiser
 from magicam.math3d import Transform, from_maya_matrix, to_maya_matrix
 from magicam.protocol import Command, CommandMessage, PoseMessage, StatsFlag, StatsMessage
@@ -207,6 +207,8 @@ class MayaCameraBridge:
         self._commands: deque[CommandMessage] = deque()
         self._last_stats_sent = 0.0
         self._calibrate_refused_at: float | None = None
+        self.pairing_mode = "code"
+        self._secret_path: Path | None = None
         self.slate_scene = ""  # ciak: scena scritta dal regista; vuota = take senza ciak, nome con data e ora
         self._slate: tuple[str, int] | None = None  # scena e numero della take che si sta girando
         self.lens_preset_mm: float | None = None  # obiettivo scelto dal telefono; None = quello vero del telefono
@@ -327,6 +329,45 @@ class MayaCameraBridge:
     def require_token(self, token: int | None) -> None:
         """None = chiunque sulla LAN; un intero = solo i mittenti che mandano PING/comandi con quel token."""
         self.receiver.expected_token = token
+
+    # --- abbinamento col QR (firma v3): una scelta; il codice a 6 cifre resta il predefinito --------------------
+
+    def use_qr_pairing(self, path: Path | None = None) -> None:
+        """Accende la firma: da qui un'app senza la chiave (anche col codice giusto) e' rifiutata."""
+        path = path or secret_store.default_path()
+        secret = secret_store.load_or_create(path)
+        self.receiver.set_secret(secret, not_before=secret_store.next_session_time(path))
+        self._secret_path = path
+        self.pairing_mode = "qr"
+
+    def use_code_pairing(self) -> None:
+        """Spegne la firma: torna a valere il codice a 6 cifre (o la rete aperta) com'era impostato."""
+        self.receiver.set_secret(None)
+        self._secret_path = None
+        self.pairing_mode = "code"
+
+    def _qr_path(self) -> Path:
+        if self._secret_path is None:
+            raise RuntimeError("QR pairing is not switched on")
+        return self._secret_path
+
+    def pairing_qr(self) -> tuple[list[list[bool]], str]:
+        """Il QR e i 26 caratteri, SOLO a richiesta: chi li vede puo' collegarsi. Non si registrano."""
+        secret = secret_store.load(self._qr_path())
+        if secret is None:
+            raise RuntimeError("the key file is gone: make a new key")
+        text = signing.secret_to_text(secret)
+        return qr.secret_qr(text), text
+
+    def renew_secret(self) -> None:
+        """Una chiave nuova: i telefoni collegati con quella di prima vanno ricollegati col QR nuovo."""
+        path = self._qr_path()
+        self.receiver.set_secret(secret_store.renew(path), not_before=secret_store.next_session_time(path))
+
+    @property
+    def old_app_packets(self) -> int:
+        """Pacchetti non firmati rifiutati: un'app di prima che prova a collegarsi col QR acceso."""
+        return self.receiver.stats.unsigned
 
     def _start_timer(self) -> None:
         try:

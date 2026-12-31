@@ -37,7 +37,9 @@ STALE_AFTER_S = 0.5  # senza pacchetti per piu' di cosi' lo stato e' «perso»
 PAIR_TTL_S = 3.0  # un abbinamento vale per cosi' tanto dopo l'ultimo PING col codice giusto O l'ultima posa
 RECENT_MAXLEN = 1024  # pose accettate in attesa del tick (~17 s a 60 Hz): la take le vuole TUTTE
 JUMP_SPEED_M_S = 50.0  # oltre, fra due pose vicine, non e' una mano: ARKit si e' riposizionato
-RUN_TABLE_MAX = 64  # corse dell'app ricordate in una sessione (firma v3)
+# Corse dell'app ricordate in una sessione (firma v3). Poche: ogni pacchetto con una firma sbagliata le prova
+# tutte. MISURATO con 64: 224 microsecondi a pacchetto falso; l'app che riparte ne usa una per avvio.
+RUN_TABLE_MAX = 8
 GUESS_BURST = 5  # codici sbagliati che un indirizzo puo' mandare di fila prima del freno
 GUESS_REFILL_S = 2.0  # poi un tentativo ogni cosi' tanto (1 milione di codici: ~23 giorni per provarli tutti)
 GUESS_TABLE_MAX = 256  # indirizzi ricordati dal freno
@@ -325,13 +327,14 @@ class Receiver:
 
     # --- firma (v3) ---------------------------------------------------------------------------------------------
 
-    def set_secret(self, secret: bytes | None) -> None:
+    def set_secret(self, secret: bytes | None, not_before: int = 0) -> None:
         """Imposta (o toglie) il segreto. Ogni chiamata apre una sessione nuova: chi era collegato deve salutare
         di nuovo, e i pacchetti firmati per la sessione di prima non passano piu'."""
         with self._lock:
             previous = signing.nonce_time(self._nonce) if self._nonce else 0
             self._secret = secret
-            self._nonce = b"" if secret is None else signing.new_nonce(max(time.time(), previous + 1))
+            # `not_before`: l'ultima ora usata in una corsa di prima di Maya, se chi chiama la ricorda
+            self._nonce = b"" if secret is None else signing.new_nonce(max(time.time(), previous + 1, not_before))
             self._static_in = b"" if secret is None else signing.static_key(secret, signing.PHONE_TO_PC)
             self._runs.clear()
             self._paired.clear()

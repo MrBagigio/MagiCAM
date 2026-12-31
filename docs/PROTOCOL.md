@@ -119,11 +119,12 @@ Si rifiuta un pezzo col conto o le lunghezze che non tornano. Datagramma al mass
 
 Provato in `tests/test_viewfinder.py` e `ViewfinderTests.swift`. NON provato in Maya ne' su un iPhone.
 
-## Firma dei messaggi (v3) — scritta nel ricevitore, NON ancora accesa nel prodotto (2026-12-31)
+## Firma dei messaggi (v3) — una scelta nel pannello («QR key»); il codice a 6 cifre resta il predefinito
 
 Stato: la libreria (`magicam/signing.py`), il ricevitore e il telefono finto la parlano e sono provati
-(`tests/test_signing.py`). NON c'e' ancora: il pulsante nel pannello, il QR, il posto dove il PC tiene il
-segreto, l'app iOS. Finche' nessuno chiama `Receiver.set_secret`, tutto va come in v2.
+(`tests/test_signing.py`). Sul PC c'e' tutto: segreto (`secret_store.py`), QR (`qr.py`, contenuto `MGC3:` e i
+26 caratteri), scelta nel pannello. NON c'e' ancora l'app iOS: finche' non c'e', scegliere «QR key» lascia fuori
+ogni telefono. Con «6-digit code» tutto va come in v2.
 
 Solo autenticita': chi ascolta la rete VEDE il movimento e il mirino, ma non puo' cambiarli ne' fingersi il
 telefono o il PC. Niente cifratura. Solo HMAC-SHA256 delle librerie di sistema (`hmac` in Python, CryptoKit
@@ -165,12 +166,13 @@ Cosa ne segue:
   un saluto registrato e rimandato da un altro indirizzo ritrova la stessa corsa, con lo stesso ultimo tempo e
   lo stesso ultimo `seq`. Un saluto non rende «mittente» nessuno: stats e mirino firmati vanno solo
   all'indirizzo da cui e' arrivato l'ultimo pacchetto NUOVO e firmato (cosi' il telefono che cambia indirizzo
-  davvero continua a funzionare). Si ricordano 64 corse; a tabella piena si butta prima una che non ha mai
+  davvero continua a funzionare). Si ricordano 8 corse (ogni pacchetto con la firma sbagliata le prova tutte:
+  con 64 costava 224 microsecondi, con 8 ne costa 35); a tabella piena si butta prima una che non ha mai
   portato niente di buono.
 
 Limiti noti: due telefoni con lo stesso segreto non si distinguono (vale la regola di prima: uno solo muove la
-camera). Se l'orologio del PC torna indietro fra uno Start e l'altro, il telefono rifiuta il numero nuovo
-finche' l'app non riparte. Chi ha il segreto puo' tutto: un pulsante per farne uno nuovo e' da scrivere.
+camera). L'orologio del PC che torna indietro fra uno Start e l'altro non blocca piu' il telefono: l'ultima ora
+usata resta scritta accanto al segreto e il numero nuovo parte da li'. Chi ha il segreto puo' tutto: un pulsante per farne uno nuovo e' da scrivere.
 
 Vettore noto (segreto `000102...0f`, verso telefono → PC, sessione `0102030405060708`, corsa `0xCAFEF00D`):
 chiave `6bc7d2672678aafd4060adc8f3a4d8fb9fc2966340868043277e9ef2ce602dfc`; CALIBRATE con seq 3 firmato:

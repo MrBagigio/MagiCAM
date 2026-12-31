@@ -238,6 +238,21 @@ class MagiCamPanel(QtWidgets.QDialog):  # type: ignore[misc]
         code_btns.addWidget(self.pair_chk)
         code_btns.addWidget(self.token_btn)
         form.addLayout(code_btns, 2, 2)
+        # firma v3: una scelta. Il codice a 6 cifre resta il predefinito finche' il QR non e' provato su un iPhone.
+        qr_row = QtWidgets.QHBoxLayout()
+        self.pair_mode = QtWidgets.QComboBox()
+        self.pair_mode.addItems(list(T.PAIRING_MODES))
+        self.pair_mode.setToolTip(T.TIP_PAIRING_MODE)
+        self.pair_mode.currentIndexChanged.connect(self._set_pairing_mode)
+        qr_row.addWidget(self.pair_mode, 1)
+        self.qr_btn = QtWidgets.QPushButton(T.BTN_SHOW_QR)
+        self.qr_btn.clicked.connect(self._show_qr)
+        self.new_key_btn = QtWidgets.QPushButton(T.BTN_NEW_KEY)
+        self.new_key_btn.clicked.connect(self._new_key)
+        for btn in (self.qr_btn, self.new_key_btn):
+            btn.setVisible(False)
+            qr_row.addWidget(btn)
+        form.addLayout(qr_row, 3, 1, 1, 2)
         self._token = MayaCameraBridge.new_token()
         self._apply_pairing(True)
 
@@ -471,6 +486,69 @@ class MagiCamPanel(QtWidgets.QDialog):  # type: ignore[misc]
         self._token = MayaCameraBridge.new_token()
         self._apply_pairing(self.pair_chk.isChecked())
 
+    def _set_pairing_mode(self, index: int) -> None:
+        try:
+            if index == 1:
+                self.bridge.use_qr_pairing()
+            else:
+                self.bridge.use_code_pairing()
+        except Exception as e:  # noqa: BLE001  il file della chiave non si legge o non si scrive: si resta col codice
+            QtWidgets.QMessageBox.critical(self, T.WINDOW_TITLE, str(e))
+            self.bridge.use_code_pairing()
+            self.pair_mode.blockSignals(True)
+            self.pair_mode.setCurrentIndex(0)
+            self.pair_mode.blockSignals(False)
+        signed = self.bridge.pairing_mode == "qr"
+        for btn in (self.qr_btn, self.new_key_btn):
+            btn.setVisible(signed)
+        for widget in (self.pair_chk, self.token_btn):
+            widget.setVisible(not signed)
+        if signed:
+            self.token_label.setText(T.QR_ON)
+        else:
+            self._apply_pairing(self.pair_chk.isChecked())
+
+    def _show_qr(self) -> None:
+        """Il QR e i 26 caratteri solo a richiesta, in una finestra che si chiude: chi li vede puo' collegarsi."""
+        try:
+            matrix, key_text = self.bridge.pairing_qr()
+        except Exception as e:  # noqa: BLE001
+            QtWidgets.QMessageBox.critical(self, T.WINDOW_TITLE, str(e))
+            return
+        scale, border = 8, 4
+        side = (len(matrix) + 2 * border) * scale
+        pixmap = QtGui.QPixmap(side, side)
+        pixmap.fill(QtGui.QColor("white"))
+        painter = QtGui.QPainter(pixmap)
+        black = QtGui.QColor("black")
+        for y, row in enumerate(matrix):
+            for x, dark in enumerate(row):
+                if dark:
+                    painter.fillRect((x + border) * scale, (y + border) * scale, scale, scale, black)
+        painter.end()
+        box = QtWidgets.QDialog(self)
+        box.setWindowTitle(T.WINDOW_TITLE)
+        lay = QtWidgets.QVBoxLayout(box)
+        picture = QtWidgets.QLabel()
+        picture.setPixmap(pixmap)
+        lay.addWidget(picture)
+        caption = QtWidgets.QLabel(T.qr_caption(key_text))
+        caption.setTextInteractionFlags(QtCore.Qt.TextInteractionFlag.TextSelectableByMouse)
+        lay.addWidget(caption)
+        box.exec() if hasattr(box, "exec") else box.exec_()
+
+    def _new_key(self) -> None:
+        buttons = QtWidgets.QMessageBox.StandardButton
+        answer = QtWidgets.QMessageBox.question(
+            self, T.WINDOW_TITLE, T.CONFIRM_NEW_KEY, buttons.Yes | buttons.No, buttons.No
+        )
+        if answer != buttons.Yes:
+            return
+        try:
+            self.bridge.renew_secret()
+        except Exception as e:  # noqa: BLE001
+            QtWidgets.QMessageBox.critical(self, T.WINDOW_TITLE, str(e))
+
     def _apply_pairing(self, on: bool) -> None:
         self.bridge.require_token(self._token if on else None)
         self.token_label.setText(f"{self._token:06d}" if on else T.PAIRING_OPEN)
@@ -617,6 +695,7 @@ class MagiCamPanel(QtWidgets.QDialog):  # type: ignore[misc]
             jumps=st.jumps,
             recovered=[p.name for p in getattr(self.bridge, "recovered_takes", [])],
             unrecovered=[p.name for p in getattr(self.bridge, "unrecovered_takes", [])],
+            old_app=getattr(self.bridge, "old_app_packets", 0),
         )
         self.notice.setText("\n".join(notices))
         self.notice.setVisible(bool(notices))

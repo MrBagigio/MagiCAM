@@ -402,7 +402,8 @@ class FakePhone:
             if not self.network_up:
                 continue
             now = self.clock()
-            if self.secret is not None and len(data) == signing.SESSION_SIZE:
+            # dal TIPO, non dalla lunghezza: un pezzo del mirino firmato puo' essere lungo uguale
+            if self.secret is not None and data[6:8] == bytes((signing.SESSION_TYPE, 0)):
                 if self.drop_next_session:
                     self.drop_next_session = False
                 else:

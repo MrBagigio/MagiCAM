@@ -83,13 +83,13 @@ NON misurato, e va scritto cosi' ovunque:
     mirino. Scritti e provati sul PC e nella CI; in Maya e su iPhone non misurati. Aperti: il pannello non mostra
     l'obiettivo scelto, la lista delle take non ha una finestra, il ciak non si comanda dal telefono.
 
-15. Firma dei messaggi (v3), utente: «Sì, col QR» (31/12). Scritti e provati libreria, ricevitore e telefono
-    finto, e il segreto sul PC (`magicam/secret_store.py`: file, permessi, rinnovo); NON accesa nel prodotto.
-    Il codificatore QR c'e' (`magicam/qr.py`, letto da OpenCV nella CI). Mancano, in quest'ordine: misura
-    di quanti pacchetti con firma sbagliata al secondo reggono le pose vere (fino a 64 verifiche l'uno); il
-    ponte che carica il segreto e il pulsante «nuovo» nel pannello; app iOS (portachiavi, camera, 26
-    caratteri, vettori in Swift); avviso «app vecchia» nel pannello. Su Windows il permesso del file del
-    segreto e' quello ereditato dal profilo: non letto ne' provato. Il formato sta in `docs/PROTOCOL.md`.
+15. Firma dei messaggi (v3), utente: «Sì, col QR» (31/12). Sul PC c'e' tutto, provato fuori da Maya: libreria,
+    ricevitore, telefono finto, segreto (`secret_store.py`), QR (`qr.py`, letto da OpenCV nella CI), scelta nel
+    pannello «6-digit code / QR key» col codice predefinito, «Show QR», «New key», avviso «app vecchia».
+    MANCA l'app iOS (camera per il QR con ARKit fermo, 26 caratteri a mano, portachiavi, CryptoKit, vettori
+    uguali a Python): finche' manca, «QR key» lascia fuori ogni telefono. Non misurato: il pannello in Maya,
+    il QR letto da un iPhone. Limite che resta: due telefoni con lo stesso QR non si distinguono.
+    Il formato sta in `docs/PROTOCOL.md`.
 
 ## Limiti da rispettare
 

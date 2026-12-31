@@ -319,7 +319,7 @@ def test_replayed_hellos_from_many_addresses_do_not_evict_the_real_phone():
         r._handle(old_runs[i], (f"10.2.{i // 250}.{i % 250 + 1}", 40000), 0.02)  # 200 saluti di corse di prima
     r._handle(signing.seal(key, pose(2, 1.1)), A, 0.03)
     assert r.stats.received == 2 and r.stats.bad_signature == 0
-    assert len(r._runs) <= 64
+    assert len(r._runs) <= receiver.RUN_TABLE_MAX
 
 
 def test_a_replayed_hello_does_not_become_the_one_we_answer_to():

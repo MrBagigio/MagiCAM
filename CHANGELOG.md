@@ -3,6 +3,32 @@
 Una voce per commit che cambia comportamento, in testa: cosa, perche', cosa e' stato misurato, cosa resta aperto.
 «Misurato» vuol dire eseguito, con il numero in `docs/MISURE.md`; altrimenti la voce dice «scritto, non misurato».
 
+### v3 — Firma: il QR come scelta nel pannello, e quattro limiti curati — 2026-12-31
+
+Nel pannello una tendina «6-digit code / QR key». Il codice resta il predefinito; con «QR key» ogni messaggio
+e' firmato, compaiono «Show QR» (QR e 26 caratteri solo a richiesta, in una finestra che si chiude) e «New
+key» (con conferma: scollega i telefoni di prima), e un'app senza chiave e' rifiutata davvero, anche col
+codice giusto; il pannello lo dice. ATTENZIONE: l'app iOS non parla ancora v3, quindi oggi «QR key» lascia
+fuori ogni telefono.
+
+Dimostrati con un test rosso e curati (`tests/test_qr_pairing.py`):
+- Permesso su Windows, letto davvero dal descrittore di sicurezza: «ereditato dal profilo» era un'ipotesi
+  sbagliata, in una cartella aperta il file del segreto nasceva leggibile da tutti. Ora nasce vuoto, gli si
+  lasciano solo l'utente, gli amministratori e il sistema (`icacls`), e dopo ci si scrive. Se non riesce, il
+  segreto non si scrive.
+- Due Maya al primo avvio insieme: l'ultimo scriveva e l'altro teneva in memoria un segreto sparito. Ora chi
+  arriva secondo non sovrascrive e legge quello che c'e'.
+- Orologio del PC indietro fra due Start: l'ultima ora usata resta scritta accanto al segreto.
+- Firma sbagliata = 65 verifiche (224 microsecondi, 4.461 pacchetti falsi al secondo tenevano occupato il
+  thread): corse ricordate da 64 a 8, ora 35 microsecondi (28.953 al secondo).
+Mutanti rifatti sul codice finale: 11 su 11 fanno cadere un test (ripetuti di pose e di comandi, firma non
+confrontata, verso, indirizzo della corsa, sfratto dalla tabella, secondo Maya, permesso di Windows, ora di
+sessione, ritorno al codice, numero di sessione vecchio).
+
+Non misurato: il pannello in Maya (tendina, finestra del QR, conferma: scritti e mai aperti); il QR letto da
+un iPhone; il permesso di Windows fuori da questo PC e dalla CI. Limite che resta: due telefoni con lo stesso
+QR non si distinguono (uno solo muove la camera, come prima). Aperto: l'app iOS.
+
 ### v3 — Firma: il codice QR, senza dipendenze (non ancora accesa) — 2026-12-31
 
 `magicam/qr.py`: un codificatore QR di circa 200 righe, solo libreria standard, per portare il segreto al telefono:

@@ -78,3 +78,8 @@ mandato 10 pose dopo, 10 cm indietro. Su iPhone: non misurato.
 
 Numero di take del ciak (2026-12-31, PC, fuori da Maya, 20 take da 36000 campioni = 10 minuti, 3,4 MiB l'una):
 caricando le take 3,80 s (una corsa); dai nomi dei file 0,09 ms (migliore di tre). In Maya non misurato.
+
+Firma, costo di un pacchetto con la firma sbagliata (2026-12-31, PC, fuori da Maya, 5000 pacchetti, migliore di tre):
+con 64 corse ricordate 224 us (4.461 falsi al secondo tengono occupato il thread che riceve); con 1 corsa 6 us;
+dopo la cura (8 corse al massimo, tabella piena) 34,5 us, cioe' 28.953 falsi al secondo. Posa vera: 8,9 us con 1
+corsa, 20,4 us con 64. Verifica di una posa da sola: 2,3 us. In Maya non misurato.
