@@ -47,7 +47,7 @@ final class ARSessionManager: NSObject, ObservableObject, ARSessionDelegate {
     private var lastStatsUptime: TimeInterval = 0
     private var lastFrameUptime: TimeInterval = 0
     private var assembler = FrameAssembler() // usato solo dalla coda del collegamento
-    private var wasRelocalizing = false
+    private var interruption = InterruptionTracker()
     private var uiFrameCounter = 0
     private var framesSinceLastPing = 0
     private var framesPerPing = 60 // un PING al secondo: agli fps del formato scelto
@@ -194,19 +194,12 @@ final class ARSessionManager: NSObject, ObservableObject, ARSessionDelegate {
     func session(_ session: ARSession, cameraDidChangeTrackingState camera: ARCamera) {
         let st = camera.trackingState
         DispatchQueue.main.async { self.tracking = st }
-        switch st {
-        case .limited(.relocalizing):
-            wasRelocalizing = true
-        case .normal:
-            if wasRelocalizing {
-                // Il mondo ARKit puo' essersi spostato: ricentra, cosi' la camera di Maya non salta.
-                wasRelocalizing = false
-                send(.recenter)
-                DispatchQueue.main.async { self.notice = "Tracking is back: camera recentered" }
-            }
-        default:
-            break
-        }
+        let relocalizing: Bool
+        if case .limited(.relocalizing) = st { relocalizing = true } else { relocalizing = false }
+        let normal: Bool
+        if case .normal = st { normal = true } else { normal = false }
+        // Nessun comando al PC: riancora da solo (misurato). Vedi MagiCAMCore/Interruption.swift.
+        show(interruption.handle(.tracking(normal: normal, relocalizing: relocalizing)))
     }
 
     func session(_ session: ARSession, didFailWithError error: Error) {
@@ -217,12 +210,16 @@ final class ARSessionManager: NSObject, ObservableObject, ARSessionDelegate {
     }
 
     func sessionWasInterrupted(_ session: ARSession) {
-        DispatchQueue.main.async { self.notice = "AR session interrupted" }
+        show(interruption.handle(.interrupted))
     }
 
     func sessionInterruptionEnded(_ session: ARSession) {
-        wasRelocalizing = true // al ritorno il tracking rilocalizza: trattato come sopra
-        DispatchQueue.main.async { self.notice = "AR session resumed" }
+        show(interruption.handle(.interruptionEnded))
+    }
+
+    private func show(_ outcome: InterruptionTracker.Outcome) {
+        guard let text = outcome.notice else { return }
+        DispatchQueue.main.async { self.notice = text }
     }
 
     func sessionShouldAttemptRelocalization(_ session: ARSession) -> Bool {

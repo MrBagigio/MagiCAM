@@ -3,6 +3,21 @@
 Una voce per commit che cambia comportamento, in testa: cosa, perche', cosa e' stato misurato, cosa resta aperto.
 «Misurato» vuol dire eseguito, con il numero in `docs/MISURE.md`; altrimenti la voce dice «scritto, non misurato».
 
+### v2 — iPhone: al ritorno da una chiamata l'app non manda piu' il Recenter — 2026-12-31
+
+Letto: a `sessionInterruptionEnded` l'app segnava «sta rilocalizzando» e, tornato il tracking, mandava Recenter
+«cosi' la camera non salta». Misurato sul PC (`tests/test_hardening.py`): dopo 30 s di chiamata col telefono
+spostato di 2 m la camera NON salta (0 m) senza nessun comando, perche' il PC riancora da solo alla prima posa
+buona; il Recenter dell'app arriva qualche posa dopo e la riporta indietro (10 cm dopo 10 pose da 1 cm). Tolto.
+La logica sta in `MagiCAMCore/Interruption.swift` con 4 test: dice al regista «interrotto», «sto ritrovando la
+stanza», «il tracking e' tornato, la camera continua da dov'era» e non manda comandi.
+
+Per il regista: dopo una chiamata o il blocco schermo NON serve ricalibrare. Serve solo se il set deve
+coincidere con la stanza, perche' il legame fra stanza e scena si sposta di quanto si e' mosso il telefono.
+
+Non misurato su un iPhone: quanto ci mette ARKit a ritrovare la stanza, se la ritrova, e che cosa succede a una
+take aperta durante la chiamata.
+
 ### v2 — Telefono finto: profili Wi-Fi con ritardo variabile e perdite a raffica — 2026-12-31
 
 `FakePhone(wifi=WIFI["home" | "crowded" | "far"])`: ogni posa prende un ritardo suo e arriva nell'ordine dei

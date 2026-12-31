@@ -72,3 +72,6 @@ Profili Wi-Fi del telefono finto (2026-12-31, numeri dei profili = ipotesi): bat
 (ricevute/in ritardo/perse), affollato 494/62/106, lontano 345/140/255, su 600 pose. Simulato.
 CI su `f285fe4` (2026-12-31): 392 passed su Linux e Windows, Python 3.10 e 3.11, nessun test saltato; i 2 test
 del file USD sono stati eseguiti con usd-core.
+
+Ritorno da una chiamata (2026-12-31, sul PC, simulato): salto della camera 0 m senza comandi; con un Recenter
+mandato 10 pose dopo, 10 cm indietro. Su iPhone: non misurato.

@@ -338,3 +338,56 @@ def test_the_bridge_keeps_what_was_recovered_and_what_was_left_for_the_panel(mon
     b.recover_takes()
     assert [p.name for p in b.recovered_takes] == ["shot.magicam.json"]  # il nome e' quello della take, non del file
     assert b.unrecovered_takes == [bad]
+
+
+# --- 7: il telefono torna da una chiamata o dal blocco schermo ------------------------------------------------------
+
+
+def after_a_call(recenter_after: int | None) -> tuple[float, float]:
+    """Calibrato, 1 m di carrello, poi 30 s di chiamata durante i quali il telefono si sposta di 2 m; al ritorno
+    ARKit rilocalizza (pose con tracking limitato) e riparte. Torna (salto al ritorno, salto al Recenter)."""
+    from magicam.session import Session
+
+    s = Session()
+    s.filter_enabled = False
+    s.calibrate(Transform((0.0, 0.0, 0.0), HERE.quat), HERE)
+    cam = None
+    for i in range(61):
+        cam = s.update(msg(i, 1.0 + i / 60.0, x=i / 60.0))
+    before = cam.pos[0]  # la camera e' a 1 m dall'ancora
+    t = 31.0
+    for i in range(30):  # rilocalizza: la camera sta ferma
+        limited = PoseMessage(
+            100 + i,
+            t + i / 60.0,
+            TrackingState.LIMITED,
+            TrackingReason.RELOCALIZING,
+            (3.0, 0, 0),
+            HERE.quat,
+            1500.0,
+            1920,
+            1440,
+        )
+        assert s.update(limited) is None
+    first = s.update(msg(200, t + 0.5, x=3.0))
+    back_jump = abs(first.pos[0] - before)
+    jump = 0.0
+    for i in range(1, 31):  # il regista riprende a muoversi, 1 cm a posa
+        cam = s.update(msg(200 + i, t + 0.5 + i / 60.0, x=3.0 + 0.01 * i))
+        if recenter_after == i:
+            s.recenter()
+            after = s.update(msg(1000, t + 0.5 + i / 60.0 + 0.001, x=3.0 + 0.01 * i))
+            jump = abs(after.pos[0] - cam.pos[0])
+            break
+    return back_jump, jump
+
+
+def test_back_from_a_call_the_camera_does_not_jump_and_needs_no_recenter():
+    back_jump, _ = after_a_call(None)
+    assert back_jump < 1e-9  # il PC riancora da solo: la camera resta dov'era, il telefono dov'e' ora
+
+
+def test_a_recenter_sent_by_the_app_after_the_call_makes_the_camera_jump_back():
+    """MISURA del perche' l'app non deve mandarlo: arriva qualche posa dopo, e riporta la camera indietro."""
+    _, jump = after_a_call(10)
+    assert jump == pytest.approx(0.10, abs=1e-6)
