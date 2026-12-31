@@ -230,6 +230,15 @@ final class ScreensTests: XCTestCase {
         }
     }
 
+    /// Apre «Settings» e aspetta che il foglio ci sia davvero. Nel primo giro la prova cercava il modulo a foglio
+    /// ancora in salita, non lo trovava e si fermava li'.
+    private func openSettings() {
+        tapNow("Settings", "la pagina delle impostazioni")
+        XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 10), "il foglio delle impostazioni non si apre")
+        XCTAssertTrue(app.collectionViews.firstMatch.waitForExistence(timeout: 10), "nel foglio manca il modulo")
+        sleep(1)
+    }
+
     private func recButton(_ piece: String) -> XCUIElement {
         app.buttons.matching(NSPredicate(format: "label CONTAINS %@", piece)).firstMatch
     }
@@ -243,7 +252,7 @@ final class ScreensTests: XCTestCase {
         see("STOPPED", "da fermo la vista da regia lo dice")
         save("director_stopped")
 
-        tapNow("Settings", "la pagina delle impostazioni")
+        openSettings()
         save("director_settings")
         tapButton("Start")
         allowSystemAlert()
@@ -267,7 +276,7 @@ final class ScreensTests: XCTestCase {
         } else {
             XCTFail("in orizzontale il PC non ha confermato il freeze")
         }
-        tapNow("Settings", "per fermare")
+        openSettings()
         tapButton("Stop")
         tapNow("Done", "chiude le impostazioni")
 
@@ -276,7 +285,7 @@ final class ScreensTests: XCTestCase {
         launch(port: "9009", light: "60") // qui non ascolta nessuno
         XCTAssertTrue(app.buttons["Start"].waitForExistence(timeout: 20))
         XCUIDevice.shared.orientation = .landscapeLeft
-        tapNow("Settings", "la pagina delle impostazioni")
+        openSettings()
         tapButton("Start")
         tapNow("Done", "chiude le impostazioni")
         see("LOW LIGHT", "con la luce finta a 60 l'avviso deve esserci")
@@ -293,7 +302,7 @@ final class ScreensTests: XCTestCase {
         see("Release asked", "anche il rilascio chiesto senza risposta si dice")
         XCTAssertFalse(text(containing: "STOP TAKE").exists, "senza Maya mai STOP TAKE")
         save("director_stop_and_release_asked")
-        tapNow("Settings", "per fermare")
+        openSettings()
         tapButton("Stop")
         tapNow("Done", "chiude le impostazioni")
     }
