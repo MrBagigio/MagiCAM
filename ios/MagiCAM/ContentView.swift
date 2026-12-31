@@ -45,6 +45,12 @@ struct ContentView: View {
         }
         .navigationViewStyle(.stack)
         .onAppear {
+            #if MAGICAM_UITEST
+            // la prova nel simulatore dice dove sta il PC finto: niente di questo e' nella build Release
+            if let h = TestBuild.value("MAGICAM_HOST") { host = h }
+            if let p = TestBuild.value("MAGICAM_PORT").flatMap({ Int($0) }) { port = p }
+            if let t = TestBuild.value("MAGICAM_TOKEN") { tokenText = t }
+            #endif
             browser.start()
             manager.wantsViewfinder = viewfinderOn
         }
@@ -314,6 +320,9 @@ struct ContentView: View {
 
     private var statusSection: some View {
         Section("Status") {
+            #if MAGICAM_UITEST
+            row("ARKit world tracking here", ARWorldTrackingConfiguration.isSupported ? "supported" : "NOT supported")
+            #endif
             row("Network", linkText)
             row("Tracking ARKit", ARSessionManager.describe(manager.tracking))
             row("Video format", manager.videoFormat)

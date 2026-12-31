@@ -52,6 +52,8 @@ final class ARSessionManager: NSObject, ObservableObject, ARSessionDelegate {
     @Published var keyUnanswered = false
 
     private let session = ARSession()
+    /// Solo nella build di prova: se c'e', le pose vengono da qui e ARKit non parte.
+    private var otherSource: PoseSource?
     private let link = UDPLink()
     private var poseSeq: UInt32 = 0
     private var commandSeq: UInt32 = 0
@@ -103,6 +105,19 @@ final class ARSessionManager: NSObject, ObservableObject, ARSessionDelegate {
         signedSince = ProcessInfo.processInfo.systemUptime
         signLock.unlock()
         connecting(link)
+        #if MAGICAM_UITEST
+        if TestBuild.fakePoses {
+            let source = FakePoseSource()
+            source.onPose = { [weak self] pose in self?.emit(pose) }
+            otherSource = source
+            tracking = .normal
+            videoFormat = "fake poses (test build)"
+            isRunning = true
+            notice = nil
+            source.start()
+            return
+        }
+        #endif
         let config = ARWorldTrackingConfiguration()
         config.worldAlignment = .gravity
         chooseVideoFormat(for: config)
@@ -136,6 +151,8 @@ final class ARSessionManager: NSObject, ObservableObject, ARSessionDelegate {
     }
 
     func stop() {
+        otherSource?.stop()
+        otherSource = nil
         session.pause()
         link.disconnect()
         isRunning = false
@@ -232,6 +249,13 @@ final class ARSessionManager: NSObject, ObservableObject, ARSessionDelegate {
             imageHeight: UInt16(clamping: Int(resolution.height)),
             exposureOffset: camera.exposureOffset
         )
+        emit(message)
+    }
+
+    /// Una posa, da ARKit o dalla sorgente finta della build di prova: numero, invio, PING e schermo.
+    private func emit(_ pose: PoseMessage) {
+        var message = pose
+        message.seq = poseSeq
         poseSeq &+= 1
         transmit(PoseEncoder.encode(message))
 
