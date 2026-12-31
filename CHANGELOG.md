@@ -3,6 +3,29 @@
 Una voce per commit che cambia comportamento, in testa: cosa, perche', cosa e' stato misurato, cosa resta aperto.
 «Misurato» vuol dire eseguito, con il numero in `docs/MISURE.md`; altrimenti la voce dice «scritto, non misurato».
 
+### v2 — Telefono finto: il protocollo intero senza iPhone — 2026-12-31
+
+**Cosa.** `magicam/fake_phone.py`, profilo «iPhone 13 Pro»: si abbina col codice, manda pose con focale e misura
+dell'immagine, PING e richiesta del mirino ogni secondo, comandi; legge le stats e rimette insieme l'immagine con
+le regole dell'app; a comando perde pacchetti, resta senza rete, riparte da seq 0. Movimento di una mano con seme
+fisso. `python -m magicam.fake_phone --port 9000 --code 123456`. Simula l'uscita di ARKit, non i sensori: l'app
+non legge il giroscopio.
+
+**Misurato** (`tests/test_fake_phone.py`, 11 test, contro il ricevitore vero su socket in loopback): abbinamento
+e codice sbagliato; flag di Calibrate, Freeze e Calibrate rifiutato che tornano al telefono; immagine del mirino
+intera, e niente a chi non la chiede; perdita contata uguale dalle due parti; app ripartita riconosciuta; rete che
+cade e torna. Sa fallire: col difetto I rimesso (STALE_AFTER_S = -1) vede piu' di 50 scambi di camera su 60 pose,
+contro 0. Tre mutanti del telefono finto: due fermati subito, il terzo («l'app non riparte da 0») passava, test
+rinforzato. I test NON sono stati visti rossi prima del codice: scritti insieme. pytest 363 verdi tre volte di
+fila, ruff e mypy puliti.
+
+**Non misurato.** Misura dell'immagine (1920x1440) e focale (1443 px) sono IPOTESI, scritte come tali nel profilo;
+cosi' ampiezze e frequenze della mano. Tracking di ARKit, Wi-Fi vero, calore, batteria: niente. Un verde qui dice
+che il lato PC regge il protocollo, non che un iPhone funziona.
+
+**Aperto.** Il riordino dei pacchetti non c'e' nel telefono finto (c'e' in `magicam.simulator`). Rec e scala non
+hanno un test col telefono finto. L'app nel simulatore iOS non e' cominciata.
+
 ### v2 — Mirino: la camera di Maya sullo schermo del telefono — 2026-12-31
 
 **Cosa.** Messaggio nuovo tipo 4 (`frame`): il JPEG di cio' che la camera vede, a pezzi da 1200 byte. Il telefono

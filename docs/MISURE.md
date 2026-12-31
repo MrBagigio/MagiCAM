@@ -44,3 +44,12 @@ Niente misurato in Maya ne' sul telefono. Fuori da Maya: `tests/test_viewfinder.
 - millisecondi per cattura (`bridge.viewfinder.last_cost_ms`) e immagini al secondo, con la scena di lavoro;
 - pose perse e fps della camera con il mirino acceso e spento (il contrasto);
 - staccando il Wi-Fi del PC: «VIEWFINDER FROZEN» entro 1 s, immagine tolta entro 5 s.
+
+CI del mirino: rosso su `00fefe5` (vettore sbagliato nel test Swift), verde su `772cbac` e su `e4a7125`, con la
+build dell'app.
+
+## Telefono finto (2026-12-31)
+
+Non e' una misura di un iPhone. `tests/test_fake_phone.py`: 11 test contro il ricevitore vero in loopback, sul PC
+di sviluppo (Windows 11, Python 3.10). Ipotesi senza fonte: immagine 1920x1440, focale 1443 px, movimento della
+mano. Da sostituire con cio' che l'app manda davvero, letto alla prima prova col telefono.

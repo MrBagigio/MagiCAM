@@ -129,6 +129,7 @@ opened in a USD reader** yet.
 pip install -e ".[dev]"
 pytest
 python -m magicam.simulator --host 127.0.0.1 --port 9000 --traj circle
+python -m magicam.fake_phone --host 127.0.0.1 --port 9000 --code 123456 --calibrate
 ```
 
 ## How it is organised

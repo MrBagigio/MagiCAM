@@ -44,7 +44,8 @@ NON misurato, e va scritto cosi' ovunque:
    - mirino: da provare in Maya e su un iPhone vero, coi numeri da scrivere in `docs/MISURE.md`;
    - riconnessione e Calibrate rifiutato da provare su un iPhone vero, spegnendo e riaccendendo il Wi-Fi;
    - ogni cambio di byte va fatto insieme in `magicam/protocol.py`, in `MagiCAMCore` e nei vettori dei due test.
-1b. Telefono simulato (chiesto dall'utente il 31/12, non cominciato; ramo e PR suoi, dopo il mirino):
+1b. Telefono simulato (utente, 31/12). Il pezzo Python c'e': `magicam/fake_phone.py`, 11 test; mancano riordino,
+   Rec e scala, e le misure vere al posto delle ipotesi. L'app nel simulatore iOS non e' cominciata. Appunti:
    - telefono finto in Python, profilo «iPhone 13 Pro», estendendo `magicam/simulator.py`: codice e PING, comandi,
      lettura delle stats, richiesta e ricomposizione del mirino, focale e misura dell'immagine, mano che trema,
      buchi di rete, app che riparte; contro il ricevitore vero in loopback. Deve saper fallire: provarlo contro
