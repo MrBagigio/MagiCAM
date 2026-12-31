@@ -211,3 +211,49 @@ def test_the_profile_says_where_each_number_comes_from():
     for name in ("image_w", "image_h", "focal_px", "rate_hz"):
         assert name in IPHONE_13_PRO.sources, name
     assert "hypothesis" in IPHONE_13_PRO.sources["focal_px"]
+
+
+def test_reordered_packets_are_counted_and_the_last_pose_stays_the_newest(rig):
+    _b, r, phone = rig
+    p = phone(reorder=0.2, seed=5)
+    p.run(2.0)
+    assert p.swapped > 5
+    assert wait_until(lambda: r.stats.received + r.stats.reordered == 120)
+    assert r.stats.reordered == p.swapped  # ogni posa arrivata dopo la successiva e' scartata e contata
+    assert r.latest()[0].seq == 119
+    # contrasto: senza riordino lo stesso flusso non ne conta nessuno
+    assert phone().swapped == 0
+
+
+def test_rec_from_the_phone_opens_and_closes_a_take(rig, tmp_path, monkeypatch):
+    b, r, phone = rig
+    monkeypatch.setattr(b, "take_library", lambda: __import__("magicam.takes", fromlist=["x"]).TakeLibrary(tmp_path))
+    b.rec_plays_timeline = False  # il Maya finto dei test non ha la timeline
+    monkeypatch.setattr(b, "bake_take", lambda *a, **k: 0)  # le chiavi si scrivono solo in Maya
+    p = phone()
+    p.run(0.2)
+    assert wait_until(lambda: r.stats.received == 12)
+    b.tick()
+    assert not b.recorder.recording
+    p.send(Command.REC_START)
+    assert stats_reach_the_phone(b, p, lambda p: p.flag(StatsFlag.RECORDING)) and b.recorder.recording
+    p.run(0.5, t_from=0.2)
+    assert wait_until(lambda: r.stats.received == 42)
+    b.tick()
+    p.send(Command.REC_STOP)
+    assert stats_reach_the_phone(b, p, lambda p: not p.flag(StatsFlag.RECORDING)) and not b.recorder.recording
+    assert b.fault is None
+
+
+def test_scale_from_the_phone_changes_the_session_and_a_bad_one_is_refused(rig):
+    b, r, phone = rig
+    p = phone()
+    p.run(0.2)
+    assert wait_until(lambda: r.stats.received == 12)
+    p.send(Command.SCALE_SET, 2.5)
+    assert wait_until(lambda: (b.tick(), b.session.scale == pytest.approx(2.5))[1])
+    rejected = r.stats.rejected
+    p.send(Command.SCALE_SET, 0.0)
+    assert wait_until(lambda: r.stats.rejected == rejected + 1)
+    b.tick()
+    assert b.session.scale == pytest.approx(2.5) and b.fault is None

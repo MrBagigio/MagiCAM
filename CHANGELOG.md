@@ -23,8 +23,18 @@ fila, ruff e mypy puliti.
 cosi' ampiezze e frequenze della mano. Tracking di ARKit, Wi-Fi vero, calore, batteria: niente. Un verde qui dice
 che il lato PC regge il protocollo, non che un iPhone funziona.
 
-**Aperto.** Il riordino dei pacchetti non c'e' nel telefono finto (c'e' in `magicam.simulator`). Rec e scala non
-hanno un test col telefono finto. L'app nel simulatore iOS non e' cominciata.
+**Aggiunto dopo, stesso giorno.** Riordino dei pacchetti a comando (test rosso prima: mancava l'opzione). Rec dal
+telefono: rosso prima, ma per il Maya finto dei test che non ha la timeline; con quello sistemato apre e chiude la
+take. Scala dal telefono: il test e' passato subito, la funzione c'era e mancava solo la prova; scala 0 rifiutata.
+Misura dell'immagine 1920x1440: ora con la fonte (letta dal telefono dell'utente il 16/10, `VideoFormatPicker.swift`);
+che fosse un 13 Pro non e' scritto da nessuna parte, la focale resta ipotesi.
+Batteria di simulazioni `python -m magicam.sim_battery`, telefono finto contro ricevitore vero in loopback, 9
+scenari su 9 tornano numero per numero: 10 s puliti (600 su 600, ultima posa entro 1e-6 m), perdita 5% e 20%,
+riordino 10%, rete giu' 2 s (120 perse, 120 ricevute), app riaperta tre volte, codice sbagliato, codice cambiato
+in corsa, due telefoni insieme. Col difetto I rimesso lo scenario dei due telefoni cade (`tests/test_sim_battery.py`).
+pytest 369 verdi. La batteria non passa da Maya e non dice niente di un iPhone vero.
+
+**Aperto.** Nel test del Rec le chiavi non si scrivono (serve Maya). L'app nel simulatore iOS non e' cominciata.
 
 ### v2 — Mirino: la camera di Maya sullo schermo del telefono — 2026-12-31
 

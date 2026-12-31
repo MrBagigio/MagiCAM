@@ -53,3 +53,9 @@ build dell'app.
 Non e' una misura di un iPhone. `tests/test_fake_phone.py`: 11 test contro il ricevitore vero in loopback, sul PC
 di sviluppo (Windows 11, Python 3.10). Ipotesi senza fonte: immagine 1920x1440, focale 1443 px, movimento della
 mano. Da sostituire con cio' che l'app manda davvero, letto alla prima prova col telefono.
+
+Batteria `python -m magicam.sim_battery` (2026-12-31, stesso PC): 9 scenari su 9, ogni conto del ricevitore
+uguale a cio' che il telefono finto ha mandato. Pulito 10 s: 600 ricevute, 0 perse; perdita 5% e 20%: perse =
+buchi; riordino 10%: scartate = scambiate, ultima posa la piu' recente; rete giu' 2 s: 120 e 120; app riaperta
+tre volte: 120 ricevute, 0 scartate; codice sbagliato: 0 ricevute; codice cambiato in corsa: 54 e 54; due
+telefoni: 0 scambi di camera. Simulato: non e' una misura col telefono.

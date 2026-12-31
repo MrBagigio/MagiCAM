@@ -61,8 +61,9 @@ IPHONE_13_PRO = PhoneProfile(
     focal_px=1443.0,
     rate_hz=60.0,
     sources={
-        "image_w": "hypothesis: the 4:3 ARKit video format; the app picks the format at run time and never logged it",
-        "image_h": "hypothesis: as image_w",
+        "image_w": "read from the user's iPhone on 2026-10-16: intrinsics 1920x1440 (VideoFormatPicker.swift, line 2); "
+        "the phone model was not written down, so that it was a 13 Pro is a hypothesis",
+        "image_h": "as image_w",
         "focal_px": "hypothesis: 26 mm full-frame equivalent on a 4:3 image 1920 px wide = 26 / 34.6 * 1920; "
         "the 26 mm figure is quoted from memory of Apple's specifications, not re-read",
         "rate_hz": "the app asks ARKit for a 60 fps format (VideoFormatPicker.swift); 30 Hz was measured on 2026-10-16 "
@@ -142,12 +143,16 @@ class FakePhone:
         wants_viewfinder: bool = True,
         loss: float = 0.0,
         seed: int = 0,
+        reorder: float = 0.0,
         clock: Callable[[], float] = time.perf_counter,
     ) -> None:
         self.dest, self.profile, self.token = dest, profile, token
         self.trajectory = trajectory or hand(seed)
         self.wants_viewfinder = wants_viewfinder
         self.loss = loss
+        self.reorder = reorder  # frazione di pose mandate DOPO la successiva
+        self.swapped = 0  # pose arrivate davvero dopo la successiva
+        self._held: bytes | None = None
         self.clock = clock
         self.t0 = 1000.0  # l'orologio del telefono (uptime): continua anche se l'app riparte
         self.tracking_ok = True
@@ -217,7 +222,17 @@ class FakePhone:
         msg = PoseMessage(self._seq, self.t0 + t, state, reason, cam.pos, cam.quat, p.focal_px, p.image_w, p.image_h)
         self._seq += 1
         lost = self.loss > 0.0 and self._rng.random() < self.loss
-        sent = not lost and self._send(protocol.pack_pose(msg))
+        data = protocol.pack_pose(msg)
+        if lost:
+            sent = False
+            self.flush()  # niente dopo cui mandarla: parte adesso, in ordine
+        elif self.reorder > 0.0 and self._held is None and self._rng.random() < self.reorder:
+            self._held, sent = data, True  # parte dopo la prossima
+        else:
+            sent = self._send(data)
+            if self._held is not None and sent:
+                self.swapped += self._send(self._held)
+                self._held = None
         self.dropped += not sent
         self.log.append(sent)
         self._since_ping += 1
@@ -226,6 +241,12 @@ class FakePhone:
             self.send(Command.PING)
             self.send(Command.VIEWFINDER, 1.0 if self.wants_viewfinder else 0.0)
         return sent
+
+    def flush(self) -> None:
+        """Manda la posa trattenuta per il riordino, se c'e': arriva in ordine, non conta come scambiata."""
+        if self._held is not None:
+            self._send(self._held)
+            self._held = None
 
     def run(self, duration_s: float, t_from: float = 0.0, realtime: bool = False) -> None:
         dt = 1.0 / self.profile.rate_hz
@@ -237,6 +258,7 @@ class FakePhone:
                 delay = start + (i + 1) * dt - self.clock()
                 if delay > 0:
                     time.sleep(delay)
+        self.flush()
 
     # --- cio' che l'app riceve ----------------------------------------------------------------------------------
 
