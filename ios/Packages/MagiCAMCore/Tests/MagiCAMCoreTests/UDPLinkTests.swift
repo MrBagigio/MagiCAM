@@ -208,6 +208,35 @@ final class UDPLinkTests: XCTestCase {
         link.disconnect()
     }
 
+    /// Un errore di ricezione a connessione ancora pronta: le risposte devono riprendere. L'errore si passa a mano,
+    /// al posto della risposta vera: con la porta chiusa in loopback non e' capitato (il test qui sopra passava gia').
+    func testRepliesResumeAfterAReceiveError() throws {
+        let rx = try Receiver()
+        let port = rx.start()
+        defer { rx.stop() }
+        let link = UDPLink()
+        let lock = NSLock()
+        var replies = 0
+        link.onReceive = { _ in
+            lock.lock()
+            replies += 1
+            lock.unlock()
+        }
+        link.connect(host: "127.0.0.1", port: port)
+        streamPoses(link, rx, peer: 0, want: 5) // la ricezione vera e' in attesa: il PC non ha ancora risposto
+
+        link.received(nil, .posix(.ECONNREFUSED), from: try XCTUnwrap(link.current))
+        // la risposta vera consuma la ricezione rimasta in attesa: ne servono molte per vedere che il giro e' vivo
+        rx.reply = Data([1, 2, 3])
+        streamPoses(link, rx, peer: 1, want: 20)
+        Thread.sleep(forTimeInterval: 0.3)
+        lock.lock()
+        let got = replies
+        lock.unlock()
+        XCTAssertGreaterThanOrEqual(got, 10)
+        link.disconnect()
+    }
+
     /// La chiusura della connessione vecchia arriva in ritardo: non deve spegnere quella nuova.
     func testLateCancelOfTheOldConnectionDoesNotStopTheNewOne() throws {
         let rx = try Receiver()

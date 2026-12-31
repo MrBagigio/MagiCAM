@@ -119,14 +119,19 @@ public final class UDPLink {
         lock.lock()
         let conn = connection
         lock.unlock()
-        conn?.receiveMessage { [weak self] data, _, _, error in
-            guard let self = self else { return }
-            if let data = data, !data.isEmpty {
-                self.onReceive?(data)
-            }
-            if error == nil, self.state == .ready {
-                self.receiveLoop()
-            }
+        conn?.receiveMessage { [weak self, weak conn] data, _, _, error in
+            guard let self = self, let conn = conn else { return }
+            self.received(data, error, from: conn)
+        }
+    }
+
+    /// Interna per lo stesso motivo di `handle`.
+    func received(_ data: Data?, _ error: NWError?, from conn: NWConnection) {
+        if let data = data, !data.isEmpty {
+            onReceive?(data)
+        }
+        if error == nil, state == .ready {
+            receiveLoop()
         }
     }
 
