@@ -73,7 +73,7 @@ def test_status_line_carries_every_counter_under_its_own_name():
     line = T.status_line(**LINE)
     assert line == (
         "listening · Bonjour off · ok · received 327 · lost 78 · reordered 1 · rejected 2 · not paired 31 · "
-        "re-anchors 3 · applied 30 Hz · tick 0.12 ms (max 1.50)"
+        "re-anchors 3 · applied 30 Hz · tick 0.12 ms (max 1.50) · dropped unread 0 · jumps 0"
     )
     # contrasto: ogni contatore arriva alla riga (un contatore scambiato o dimenticato cambierebbe la riga)
     for key in ("received", "lost", "reordered", "rejected", "unpaired", "reanchors"):
@@ -116,3 +116,24 @@ def test_stat_names_have_one_label_per_counter():
     keys = [k for k, _ in T.STAT_NAMES]
     assert keys == ["rate", "received", "lost", "tracking", "rejected", "unpaired", "tick", "reanchors"]
     assert len({label for _, label in T.STAT_NAMES}) == len(keys)
+
+
+def test_notices_tell_the_director_what_only_the_log_knew():
+    quiet = dict(unread_dropped=0, jumps=0, recovered=[], unrecovered=[])
+    assert T.notices(**quiet) == []
+    lines = T.notices(unread_dropped=976, jumps=3, recovered=["shot.magicam.json"], unrecovered=["bad.magicam.rec"])
+    assert len(lines) == 4
+    assert "976" in lines[0] and "take" in lines[0]
+    assert "3" in lines[1] and "jump" in lines[1]
+    assert "shot.magicam.json" in lines[2] and "Recovered" in lines[2]
+    assert "bad.magicam.rec" in lines[3] and "left" in lines[3]
+    # contrasto: ognuno da solo fa la sua riga, e solo quella
+    for key, value in (("unread_dropped", 1), ("jumps", 1), ("recovered", ["a"]), ("unrecovered", ["b"])):
+        assert len(T.notices(**{**quiet, key: value})) == 1, key
+
+
+def test_status_line_carries_the_new_counters():
+    base = T.status_line(**LINE, unread_dropped=0, jumps=0)
+    assert "dropped unread 0" in base and "jumps 0" in base
+    assert T.status_line(**LINE, unread_dropped=7, jumps=0) != base
+    assert T.status_line(**LINE, unread_dropped=0, jumps=7) != base

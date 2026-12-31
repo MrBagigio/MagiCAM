@@ -8,7 +8,7 @@ Com'e' adesso, non com'e' andata: la storia sta nel `CHANGELOG.md` (ultime voci 
 - Ramo di lavoro `punto1/english-ui-install-compat`, worktree `MagiCAM-punto1` accanto alla cartella principale.
 - Su GitHub (`master`, ramo predefinito, repo pubblico con licenza MIT) ci sono i blocchi 1, 2 e 4, compresa la
   correzione del drop-frame. Il mirino e' scritto e provato fuori da Maya (31/12): manca la prova in Maya e su un iPhone.
-- La CI su GitHub e' ripartita il 30/12 dopo ore in coda (causa non nota). Python: 369 test verdi su Linux e Windows fino a `61d101f`; col primo gruppo di robustezza 390 in locale, piu' 2 sul file USD che girano solo nella CI;
+- La CI su GitHub e' ripartita il 30/12 dopo ore in coda (causa non nota). Python: 369 test verdi su Linux e Windows fino a `61d101f`; 392 su `f285fe4` col primo gruppo di robustezza, compresi i 2 sul file USD che girano solo nella CI (eseguiti, non saltati);
   3.10 e 3.11. iOS: verde su `772cbac`, col mirino: test Swift e build non firmata dell'app (rosso su `00fefe5` per un vettore
   sbagliato nel test, vedi CHANGELOG).
 
@@ -71,7 +71,8 @@ NON misurato, e va scritto cosi' ovunque:
     una chiamata o il blocco schermo; 9 Wi-Fi realistico; 10 app nel simulatore iOS con schermate; 12 telefono
     finto con Maya vero (usa Maya sul PC: serve il si' dell'utente per quella corsa); 13 obiettivi dal telefono;
     14 ciak e buona/scarta; 15 rivedere la take; 16 formato e margini nel mirino; 17 fuoco e diaframma.
-11. `unread_dropped` e `jumps` si contano ma non si vedono nel pannello ne' sul telefono.
+11. `unread_dropped`, `jumps` e le take recuperate ora si vedono nel pannello (testo provato, widget in Maya no);
+    sul telefono no.
 
 ## Limiti da rispettare
 

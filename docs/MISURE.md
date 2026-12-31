@@ -67,3 +67,6 @@ migliore di tre), 4,2 MiB per 10 minuti a 60 Hz; al massimo 30 campioni persi se
 datagrammi su `unpack` e 20.000 sul ricevitore, 0 errori interni. Un'ora simulata (216.000 pose, giro dei 32 bit,
 una posa persa sul giro): 1 persa contata, 0 riordinate, memoria cresciuta meno di 1 MB negli ultimi 54 minuti.
 Coda delle pose: 2000 senza tick, 976 buttate e contate. Non misurato: tutto questo con Maya vero e con un iPhone.
+
+CI su `f285fe4` (2026-12-31): 392 passed su Linux e Windows, Python 3.10 e 3.11, nessun test saltato; i 2 test
+del file USD sono stati eseguiti con usd-core.

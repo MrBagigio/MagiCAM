@@ -350,6 +350,13 @@ class MagiCamPanel(QtWidgets.QDialog):  # type: ignore[misc]
         self.status.setWordWrap(True)
         self.status.setTextInteractionFlags(QtCore.Qt.TextInteractionFlag.TextSelectableByMouse)
         lay.addWidget(self.status)
+        # avvisi che prima stavano solo nel registro: pose buttate, salti, take recuperate o lasciate
+        self.notice = QtWidgets.QLabel("")
+        self.notice.setWordWrap(True)
+        self.notice.setStyleSheet(f"color: {AMBER};")
+        self.notice.setTextInteractionFlags(QtCore.Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.notice.setVisible(False)
+        lay.addWidget(self.notice)
 
     # --- camere ------------------------------------------------------------------------------------------------
 
@@ -576,8 +583,18 @@ class MagiCamPanel(QtWidgets.QDialog):  # type: ignore[misc]
                 applied_hz=ts.applied_hz,
                 last_cost_ms=ts.last_cost_ms,
                 max_cost_ms=ts.max_cost_ms,
+                unread_dropped=st.unread_dropped,
+                jumps=st.jumps,
             )
         )
+        notices = T.notices(
+            unread_dropped=st.unread_dropped,
+            jumps=st.jumps,
+            recovered=[p.name for p in getattr(self.bridge, "recovered_takes", [])],
+            unrecovered=[p.name for p in getattr(self.bridge, "unrecovered_takes", [])],
+        )
+        self.notice.setText("\n".join(notices))
+        self.notice.setVisible(bool(notices))
 
     def closeEvent(self, event: Any) -> None:  # noqa: N802 - firma Qt
         self._poll.stop()

@@ -3,6 +3,16 @@
 Una voce per commit che cambia comportamento, in testa: cosa, perche', cosa e' stato misurato, cosa resta aperto.
 «Misurato» vuol dire eseguito, con il numero in `docs/MISURE.md`; altrimenti la voce dice «scritto, non misurato».
 
+### v2 — Il pannello dice cio' che sapeva solo il registro — 2026-12-31
+
+Pose buttate perche' Maya era fermo, salti del tracking, take recuperate da una ripresa interrotta e diari
+lasciati dove sono: stavano nel registro, che il regista non legge. Ora sono righe ambra sotto la riga di stato
+(`text.notices`), e la riga di stato porta in fondo `dropped unread N · jumps N`. Il ponte tiene le due liste in
+`recovered_takes` e `unrecovered_takes`. Test rossi prima (funzione e campi mancanti). CI su `f285fe4` (primo
+gruppo): 392 passed su quattro macchine, nessun salto, i 2 test USD eseguiti con usd-core.
+
+Non misurato: il pannello in Maya (le righe sono provate come testo, il widget no).
+
 ### v2 — Robustezza, primo gruppo: sei sospetti messi alla prova — 2026-12-31
 
 Sospetti nati leggendo il codice. Per ognuno il test prima (`tests/test_hardening.py`), poi la cura o «smentito».
