@@ -26,8 +26,9 @@ ANCHOR = Transform((0.0, 1.6, 4.0), (0.0, 0.0, 0.0, 1.0))
 
 def walked(session: Session, wifi: str | None = None) -> tuple[dict, Session]:
     traj = operator_walk()
-    calib = traj(2.0)
-    session.calibrate(calib, ANCHOR)
+    session.calibrate(traj(2.0), ANCHOR)
+    calib, anchor = session.calib, session.anchor  # raddrizzati: l'orizzonte e' quello vero
+    assert calib is not None and anchor is not None
     phone = FakePhone(("127.0.0.1", 9), trajectory=traj, wifi=WIFI[wifi] if wifi else None)
     arrived: list[bytes] = []
     phone._send = lambda data: (arrived.append(data), True)[1]  # niente rete: in ordine d'arrivo
@@ -45,7 +46,7 @@ def walked(session: Session, wifi: str | None = None) -> tuple[dict, Session]:
         cam = session.update(msg)
         if cam is not None:
             track.append((t, cam))
-    return misura.compare(track, lambda t: apply_anchor(ANCHOR, 1.0, calib, traj(t))), session
+    return misura.compare(track, lambda t: apply_anchor(anchor, 1.0, calib, traj(t))), session
 
 
 @pytest.mark.parametrize("wifi", [None, "home", "crowded", "far"])

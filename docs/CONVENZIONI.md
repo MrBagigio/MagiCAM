@@ -40,6 +40,10 @@ rel.pos *= scale                # la scala del mondo agisce sul moto RELATIVO, a
 camera = A ∘ rel                # trasportato nel telaio della camera-ancora
 ```
 
+Dal 2026-12-31 `Session` raddrizza `C` e `A` prima di usarle (`level_horizon`): ne tiene posizione e direzione attorno
+a Y, non inclinazione e rollio, che sono sempre quelli veri del telefono (ARKit conosce la verticale). Un telefono
+tenuto in verticale si raddrizza a quarti di giro, decisi quando si preme Calibrate. Vale anche a ogni ripartenza.
+
 Risposte note (test `tests/test_math3d.py`, scritte PRIMA del codice):
 
 | C | A | P | camera attesa |

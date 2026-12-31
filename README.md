@@ -12,7 +12,8 @@ and what has not, is listed below. If you try it, an issue saying what happened 
 
 ## What it does
 
-- Moves a Maya camera live from the phone, relative to where you pressed *Calibrate*.
+- Moves a Maya camera live from the phone, relative to where you pressed *Calibrate*. The horizon stays level
+  however you hold the phone: *Calibrate* takes position and heading, the tilt is always the phone's own.
 - Freeze and release, recenter, height and dolly locks, motion scale from 0.1x to 10x, without jumps.
 - Records takes against the Maya timeline and writes each one on its own new camera, at the scene frame rate.
 - Holds the camera still when tracking or Wi-Fi drops, then resumes from there.
@@ -34,7 +35,7 @@ license, so each part can be read, changed and reused.
 | Simulated phone to Maya 2026, 60 Hz for 60 s, same PC | 3600 of 3600 poses received |
 | Simulated phone to Maya camera, same PC, delay | median 8.7 ms, 95th percentile 16.4 ms |
 | Recording on the timeline, one camera per take | measured in Maya 2026 with the simulated phone |
-| Viewfinder, lens choice, QR key and take recovery after a killed Maya | measured in Maya 2026 with the simulated phone (31 December 2026): 1 m of phone travel gives 100 cm of camera, about 8 viewfinder images per second, 0 of 1320 poses lost on the same PC |
+| Viewfinder, lens choice, QR key and take recovery after a killed Maya | measured in Maya 2026 with the simulated phone (31 December 2026): 1 m of phone travel gives 100 cm of camera, about 22 viewfinder images per second at 960 pixels wide, 0 of 1320 poses lost on the same PC |
 | Simulated 20 s handheld walk (steps, pans, tilt, crouch) recorded in Maya 2026 | camera within 2 cm and 2 degrees of the exact path, also on simulated weak Wi-Fi; the phone's own tracking error is not part of this |
 | Installer and English panel, every status and one take | measured in Maya 2026 with the simulated phone |
 
@@ -99,7 +100,8 @@ With a free Apple ID the app stops opening after 7 days and has to be installed 
 
 1. Press the MagiCAM shelf button. Pick a camera without animation, or press *New*, then *Start*.
 2. In the app, type the computer's IP address, the port (9000) and the code shown on the panel, then start sending.
-3. Point the phone where you want the shot to start and press *Calibrate*.
+3. Point the phone where you want the shot to start and press *Calibrate*. The camera keeps its position and
+   heading and takes the phone's real tilt; if you turn the phone from portrait to landscape, calibrate again.
 4. Press *Rec*. Maya plays the timeline once and the take ends with it.
 
 If no poses arrive, check that the firewall allows incoming UDP on port 9000 and that no VPN is active on either device.
@@ -109,9 +111,9 @@ If no poses arrive, check that the firewall allows incoming UDP on port 9000 and
 - The IP address is typed by hand unless `zeroconf` is installed in Maya's Python, which Maya does not ship.
 - The focal length is the one you set in Maya, unless you pick *Lens: from the phone* in the panel. The choice is
   written and tested outside Maya; the control itself has not been tried in Maya yet.
-- The viewfinder (what the Maya camera sees, on the phone) is new and has **not been run in Maya or on a real
-  iPhone yet**: only its rules are tested, outside Maya. It is off until you tick *Viewfinder on the phone* in
-  the panel, a viewport must be looking through the camera, and the image is small and a few times a second.
+- The viewfinder (what the Maya camera sees, on the phone) is measured in Maya 2026 with a simulated phone on the
+  same PC, **not on a real iPhone or a real Wi-Fi yet**. It is off until you tick *Viewfinder on the phone* in the
+  panel, and a viewport must be looking through the camera.
 - Only one phone moves the camera at a time. A second one takes over after the first has been silent for 3 seconds.
 - Someone who forges the phone's address and keeps sending wrong codes can keep the real phone from pairing.
 - A take is written next to the others while it is recorded; if Maya dies, the next Start turns what was

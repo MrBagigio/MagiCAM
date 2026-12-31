@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 
 from magicam.filters import OneEuroQuat, OneEuroVec3
-from magicam.math3d import Transform, apply_anchor
+from magicam.math3d import Quat, Transform, apply_anchor, heading, quat_mul, upright_mount
 from magicam.protocol import PoseMessage
 
 log = logging.getLogger("magicam.session")
@@ -23,6 +23,7 @@ log = logging.getLogger("magicam.session")
 DEFAULT_GAP_THRESHOLD_S = 0.5
 SCALE_MIN = 0.01  # gli stessi limiti del campo del pannello
 SCALE_MAX = 100.0
+IDENTITY_QUAT: Quat = (0.0, 0.0, 0.0, 1.0)
 
 
 def scale_is_valid(scale: float) -> bool:
@@ -65,6 +66,10 @@ class Session:
     gap_threshold_s: float = DEFAULT_GAP_THRESHOLD_S
     pos_filter: OneEuroVec3 = field(default_factory=OneEuroVec3)
     rot_filter: OneEuroQuat = field(default_factory=OneEuroQuat)
+    # L'orizzonte e' quello vero: dalla calibrazione si prendono posizione e direzione, mai l'inclinazione. MISURATO
+    # prima (2026-12-31): Calibrate col telefono inclinato di 20 gradi, panoramica di 90, orizzonte storto di 20.
+    level_horizon: bool = True
+    _mount: Quat = IDENTITY_QUAT  # telefono in verticale: un quarto di giro, deciso a ogni calibrazione
     _anchor: Transform | None = None
     _calib: Transform | None = None
     _frozen: bool = False
@@ -78,8 +83,8 @@ class Session:
 
     def calibrate(self, phone: Transform, camera_now: Transform) -> None:
         """Da qui in avanti il moto del telefono rispetto a `phone` muove la camera a partire da `camera_now`."""
-        self._calib = phone
-        self._anchor = camera_now
+        self._mount = upright_mount(phone.quat) if self.level_horizon else IDENTITY_QUAT
+        self._set_reference(phone, camera_now)
         self._last_camera = camera_now
         self._frozen = False
         self._reset_filters()
@@ -89,7 +94,7 @@ class Session:
         """Riporta la camera sull'ancora senza spostarla: la posa ATTUALE del telefono diventa la nuova calib."""
         if self._anchor is None or self._last_phone is None:
             return False
-        self._calib = self._last_phone
+        self._set_reference(self._last_phone, self._anchor)
         self._reset_filters()
         return True
 
@@ -139,7 +144,8 @@ class Session:
         if self.hold() is not Hold.NONE:
             return None
         assert self._anchor is not None and self._calib is not None
-        cam = apply_anchor(self._anchor, self.scale, self._calib, phone)
+        turned = phone.with_quat(quat_mul(phone.quat, self._mount))
+        cam = apply_anchor(self._anchor, self.scale, self._calib, turned)
         if self.filter_enabled:
             cam = Transform(
                 self.pos_filter.filter(cam.pos, msg.t_sensor), self.rot_filter.filter(cam.quat, msg.t_sensor)
@@ -189,10 +195,15 @@ class Session:
     def _reanchor_here(self) -> None:
         if self._anchor is None or self._last_camera is None or self._last_phone is None:
             return
-        self._anchor = self._last_camera
-        self._calib = self._last_phone
+        self._set_reference(self._last_phone, self._last_camera)
         self._reanchors += 1
         self._reset_filters()
+
+    def _set_reference(self, phone: Transform, camera: Transform) -> None:
+        if self.level_horizon:
+            phone = phone.with_quat(heading(quat_mul(phone.quat, self._mount)))
+            camera = camera.with_quat(heading(camera.quat))
+        self._calib, self._anchor = phone, camera
 
     def _apply_locks(self, cam: Transform) -> Transform:
         if self._anchor is None:

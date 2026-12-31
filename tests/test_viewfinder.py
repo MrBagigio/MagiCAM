@@ -1,8 +1,10 @@
 """Mirino: l'immagine della camera di Maya va al telefono a pezzi (messaggio tipo 4), solo a chi l'ha chiesta.
 
 Ogni regola ha il suo contrasto: il caso buono passa, quello sbagliato no. La cattura in Maya qui e' finta:
-quella vera (`maya_bridge.capture_camera_view`) NON e' provata in Maya.
+quella vera (`maya_bridge.capture_camera_view`) la prova `tests_maya/`.
 """
+
+import threading
 
 import pytest
 from linkhelp import A, B, bridge, command, pose
@@ -206,7 +208,7 @@ def test_an_image_too_large_is_dropped_and_the_next_one_is_smaller():
 
     def capture(w):
         widths.append(w)
-        return (b"x" * (viewfinder.MAX_IMAGE_BYTES + 1 if w > 240 else 100), w, w * 9 // 16)
+        return (b"x" * (viewfinder.MAX_IMAGE_BYTES + 1 if w > 480 else 100), w, w * 9 // 16)
 
     vf = Viewfinder(capture)
     vf.enabled = True
@@ -214,7 +216,7 @@ def test_an_image_too_large_is_dropped_and_the_next_one_is_smaller():
     vf.tick(rx, 0.0)
     assert rx.sent == [] and vf.too_large == 1
     vf.tick(rx, 1.0)
-    assert widths == [480, 240] and len(rx.sent) == 1
+    assert widths == [960, 480] and len(rx.sent) == 1
 
 
 def test_the_bridge_sends_the_view_during_the_tick_and_survives_a_broken_capture(monkeypatch):
@@ -239,3 +241,47 @@ def test_the_bridge_sends_the_view_during_the_tick_and_survives_a_broken_capture
     for _ in range(viewfinder.MAX_FAILURES + 1):
         b.tick()
     assert not b.viewfinder.enabled and b.fault is None  # il mirino si spegne, la camera continua
+
+
+def test_the_slow_half_runs_outside_the_main_thread_and_never_queues():
+    gate, where = threading.Event(), []
+
+    def finish():
+        where.append(threading.current_thread() is threading.main_thread())
+        assert gate.wait(5)
+        return b"x" * (protocol.FRAME_CHUNK_SIZE * 20), 960, 540
+
+    captures = []
+    vf = Viewfinder(lambda w: captures.append(w) or finish)
+    vf.enabled = True
+    rx = FakeReceiver()
+    for i in range(5):  # il thread e' occupato: i tick passano senza aspettare e senza accumulare immagini
+        vf.tick(rx, float(i))
+    assert len(captures) == 1 and vf.frames_sent == 0
+    gate.set()
+    vf._worker.join(5)
+    assert where == [False] and vf.frames_sent == 1
+    chunks = [protocol.unpack(g) for _dest, grams in rx.sent for g in grams]
+    assert [c.index for c in chunks] == list(range(20)) and len(rx.sent) == 3  # a gruppi, nell'ordine
+    vf.tick(rx, 9.0)
+    assert len(captures) == 2  # contrasto: libero, riparte
+
+
+def test_an_error_in_the_thread_turns_the_viewfinder_off_and_says_why():
+    def finish():
+        raise RuntimeError("no jpeg")
+
+    vf = Viewfinder(lambda w: finish)
+    vf.enabled = True
+    for i in range(viewfinder.MAX_FAILURES):
+        vf.tick(FakeReceiver(), float(i))
+        vf._worker.join(5)
+    assert not vf.enabled and "no jpeg" in vf.fault
+
+
+def test_the_rate_reaches_25_images_a_second_when_the_capture_is_cheap():
+    vf = Viewfinder(lambda w: (b"jpeg", 960, 540), clock=lambda: 0.0)
+    vf.enabled = True
+    for i in range(600):  # 10 s di tick a 60 Hz
+        vf.tick(FakeReceiver(), i / 60.0)
+    assert 245 <= vf.frames_sent <= 251

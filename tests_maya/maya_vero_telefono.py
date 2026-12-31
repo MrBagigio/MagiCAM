@@ -10,6 +10,7 @@ import os
 import sys
 import time
 import traceback
+from itertools import pairwise
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
@@ -223,7 +224,67 @@ def s_walk_far():
     return _walk_wait("far", "end")
 
 
+def _stages(width):
+    """Un'immagine del mirino, passo per passo, in ms: lettura del buffer, poi due strade per farne un JPEG."""
+    import ctypes
+
+    from maya.api import OpenMaya, OpenMayaUI
+    from PySide6 import QtCore, QtGui
+
+    panel = next(p for p in cmds.getPanel(visiblePanels=True) if cmds.getPanel(typeOf=p) == "modelPanel")
+    view = OpenMayaUI.M3dView.getM3dViewFromModelPanel(panel)
+    clock = time.perf_counter
+    rows = []
+    for i in range(12):
+        cmds.setAttr(S["cam"] + ".rotateY", 0.2 * i)
+        t = [clock()]
+        view.refresh(False, True)
+        t.append(clock())
+        img = OpenMaya.MImage()
+        view.readColorBuffer(img, True)
+        t.append(clock())
+        w, h = img.getSize()
+        raw = ctypes.string_at(img.pixels(), w * h * 4)
+        q = QtGui.QImage(raw, w, h, w * 4, QtGui.QImage.Format.Format_RGBX8888)
+        q = q.scaledToWidth(min(w, width), QtCore.Qt.TransformationMode.SmoothTransformation).mirrored(False, True)
+        t.append(clock())
+        buf = QtCore.QBuffer()
+        buf.open(QtCore.QIODevice.OpenModeFlag.WriteOnly)
+        q.save(buf, "JPEG", 70)
+        data = bytes(buf.data())
+        t.append(clock())
+        img.resize(min(w, width), round(h * min(w, width) / w), False)
+        t.append(clock())
+        path = WORK / "vecchio.jpg"
+        img.writeToFile(str(path), "jpg")
+        old = path.read_bytes()
+        t.append(clock())
+        rows.append([1000 * (b - a) for a, b in pairwise(t)])
+    (WORK / f"qt_{width}.jpg").write_bytes(data)
+    (WORK / f"maya_{width}.jpg").write_bytes(old)
+    names = ["disegno", "lettura", "qt_scala", "qt_jpeg", "maya_scala", "maya_jpeg"]
+    med = {n: round(sorted(c)[len(c) // 2], 1) for n, c in zip(names, zip(*rows, strict=True), strict=True)}
+    return {"panel": [w, h], **med, "qt_kB": round(len(data) / 1e3), "maya_kB": round(len(old) / 1e3)}
+
+
+def _costs(name, widths):
+    R[name] = {w: _stages(w) for w in widths}
+    (WORK / "costi_parziali.json").write_text(json.dumps(R, indent=1, default=str), "utf-8")
+
+
+def s_costs():
+    _costs("leggera", (480, 960, 1280))
+
+
+def s_costs_heavy():
+    for i in range(20):  # 20 cubi da 120 mila triangoli
+        cube = cmds.polyCube(w=60, h=60, d=60, sx=100, sy=100, sz=100, ch=False)[0]
+        cmds.move(-330 + 60 * (i % 12), 100 + 70 * (i // 12), -450, cube)
+    _costs("2,4 milioni di triangoli", (960,))
+
+
 STEPS = {
+    "costi": [s_open, s_costs, s_costs_heavy],
     "cammina": [s_open, s_walk, s_walk_good, s_walk_far],
     "prova": [s_open, s_code, s_code_wait, s_qr, s_qr_wait, s_newkey_wait],
     "muori": [s_open, s_die, s_die_wait],

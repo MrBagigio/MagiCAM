@@ -239,6 +239,22 @@ final class ScreensTests: XCTestCase {
         sleep(1)
     }
 
+    /// Un bottone dentro il foglio delle impostazioni, in orizzontale: si trascina sull'app, non sul modulo. Nei
+    /// primi due giri il modulo del foglio c'era ma la prova non riusciva a prenderlo per scorrere.
+    private func tapInSheet(_ label: String) {
+        let button = app.buttons[label].firstMatch
+        for _ in 0..<14 {
+            if button.exists && button.isHittable {
+                button.tap()
+                return
+            }
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.8))
+            let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.45))
+            from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .default, thenHoldForDuration: 0.2)
+        }
+        XCTFail("nel foglio delle impostazioni manca il bottone «\(label)»")
+    }
+
     private func recButton(_ piece: String) -> XCUIElement {
         app.buttons.matching(NSPredicate(format: "label CONTAINS %@", piece)).firstMatch
     }
@@ -254,7 +270,7 @@ final class ScreensTests: XCTestCase {
 
         openSettings()
         save("director_settings")
-        tapButton("Start")
+        tapInSheet("Start")
         allowSystemAlert()
         tapNow("Done", "chiude le impostazioni")
         XCTAssertTrue(app.descendants(matching: .any)["Maya camera view"].waitForExistence(timeout: 12),
@@ -262,6 +278,9 @@ final class ScreensTests: XCTestCase {
         // il contrasto dell'avviso: senza luce finta nessun avviso
         XCTAssertFalse(text(containing: "LOW LIGHT").exists, "nel caso sano l'avviso della luce non deve esserci")
         save("director_connected")
+        tapNow("Calibrate", "Calibrate in orizzontale")
+        sleep(1)
+        XCTAssertFalse(text(containing: "ROTATED").exists, "stesso verso di Calibrate: nessun avviso di rotazione")
 
         recButton("REC").tap()
         if see("STOP TAKE", "in orizzontale il PC conferma la registrazione") { save("director_rec") }
@@ -276,9 +295,10 @@ final class ScreensTests: XCTestCase {
         } else {
             XCTFail("in orizzontale il PC non ha confermato il freeze")
         }
-        openSettings()
+        // ruotato dopo Calibrate: va detto, e in verticale c'e' Stop
+        XCUIDevice.shared.orientation = .portrait
+        if see("ROTATED", "telefono ruotato dopo Calibrate") { save("rotated_after_calibrate") }
         tapButton("Stop")
-        tapNow("Done", "chiude le impostazioni")
 
         // --- nessun PC, e poca luce (finta) ----------------------------------------------------------------------
         XCUIDevice.shared.orientation = .portrait
@@ -286,7 +306,7 @@ final class ScreensTests: XCTestCase {
         XCTAssertTrue(app.buttons["Start"].waitForExistence(timeout: 20))
         XCUIDevice.shared.orientation = .landscapeLeft
         openSettings()
-        tapButton("Start")
+        tapInSheet("Start")
         tapNow("Done", "chiude le impostazioni")
         see("LOW LIGHT", "con la luce finta a 60 l'avviso deve esserci")
         see("NO IMAGE FROM MAYA", "il mirino assente si deve vedere")
@@ -302,8 +322,7 @@ final class ScreensTests: XCTestCase {
         see("Release asked", "anche il rilascio chiesto senza risposta si dice")
         XCTAssertFalse(text(containing: "STOP TAKE").exists, "senza Maya mai STOP TAKE")
         save("director_stop_and_release_asked")
-        openSettings()
+        XCUIDevice.shared.orientation = .portrait
         tapButton("Stop")
-        tapNow("Done", "chiude le impostazioni")
     }
 }

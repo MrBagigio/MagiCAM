@@ -16,12 +16,28 @@ lati, dentro l'area sicura. Connessione, chiave e numeri stanno in «Settings».
   dicono «STOP ASKED · NO REPLY» e «Release asked». Una richiesta resta in attesa finche' Maya non dice lo stesso.
 - Mirino: il JPEG si apre fuori dal main thread, e le immagini che arrivano mentre una si apre si scartano.
 
-Posa: nessun cambio. La calibrazione prende la posa INTERA del telefono, quindi l'orizzonte e' dritto
-nell'orientamento in cui si preme Calibrate; ruotare il telefono dopo ruota la camera. Letto nel codice, non misurato.
+Telefono ruotato dopo Calibrate: Calibrate fissa anche il verso in cui si tiene il telefono, quindi passando da
+verticale a orizzontale bisogna calibrare di nuovo. L'app lo dice: «ROTATED · CALIBRATE AGAIN», finche' non si
+preme Calibrate (regola in `Director.swift`, col caso sano). Guarda il tocco su Calibrate, non la conferma di
+Maya, e non distingue i due orizzontali.
 
 Non misurato: ARKit (nel simulatore non gira: la luce della prova e' finta), un iPhone vero, i pollici veri, la
 Dynamic Island vera, il costo della decodifica. Aperto: una richiesta che Maya rifiuta resta in attesa, e se poi
 Maya smette di rispondere torna a vedersi «asked». Prossima: la memoria della stanza (ARWorldMap), non cominciata.
+
+### v3 — Mirino piu' fluido e grande, e l'orizzonte dritto — 2026-12-31
+
+Mirino: il main thread di Maya legge solo i pixel (3,4 ms); riduzione, JPEG (`encode_jpeg`, con Qt) e invio a gruppi di 8
+pezzi stanno in un thread, un'immagine alla volta: se e' occupato si salta, niente coda. Tetti da 10 a 25 immagini al
+secondo e da 480 a 960 pixel. In Maya 2026: 22,5 al secondo contro circa 8; pausa massima del tick da 97 a 47-54 ms.
+
+Orizzonte, difetto trovato rivedendo la vista da regia: Calibrate legava la posa INTERA, quindi col telefono inclinato di
+20 gradi una panoramica di 90 dava un orizzonte storto di 20, e salire muoveva la camera in diagonale. Ora si prendono
+posizione e direzione, l'inclinazione e' sempre quella vera. **Cambia**: a Calibrate la camera prende l'inclinazione del
+telefono, non tiene quella che aveva in Maya; lo stesso quando si rilascia Freeze. `level_horizon=False` torna a prima.
+
+Aperto: un inciampo di Maya di 0,1 s, fuori dal nostro tick, accorcia la take di 2 fotogrammi (vedi MISURE). NON
+misurato: iPhone, Wi-Fi vero, quante immagini si vedono davvero sul telefono, Maya 2024 (ramo PySide2 di `encode_jpeg`).
 
 ### v3 — La camminata intera, e le take che scattavano — 2026-12-31
 

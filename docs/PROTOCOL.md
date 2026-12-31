@@ -112,7 +112,7 @@ Si rifiuta un pezzo col conto o le lunghezze che non tornano. Datagramma al mass
 - *Solo al telefono attivo e abbinato.* Mai a chi ha soltanto mandato un comando: senza codice chiunque sulla
   LAN puo' mandarne uno. Il JPEG viaggia in chiaro, come tutto il resto.
 - *Costo per Maya.* Spento finche' non lo si accende dal pannello; niente cattura se nessuno la chiede; al
-  massimo 10 immagini al secondo e un quarto del main thread (una cattura lenta si dirada); larga 480 pixel.
+  massimo 25 immagini al secondo e un quarto del main thread (una cattura lenta si dirada); larga 960 pixel.
 - *Sul telefono.* Si mostra solo un'immagine intera. Un pezzo di un'immagine piu' vecchia si scarta; dopo 1 s di
   silenzio i numeri possono ripartire. Oltre 1 s senza immagini nuove lo schermo dice che e' ferma, oltre 5 s la
   toglie.

@@ -200,6 +200,26 @@ def vec_lerp(a: Vec3, b: Vec3, t: float) -> Vec3:
 # --- ancora e scala: il cuore --------------------------------------------------------------------------------------
 
 
+def heading(q: Quat) -> Quat:
+    """Solo la direzione di `q` sul piano orizzontale (rotazione attorno a Y): via inclinazione e rollio.
+
+    Se guarda dritto in su o in giu' la direzione la da' l'alto dell'inquadratura."""
+    x, y, z = quat_rotate(q, (0.0, 0.0, -1.0))
+    if math.hypot(x, z) < 0.05:
+        ux, _uy, uz = quat_rotate(q, (0.0, 1.0, 0.0))
+        x, z = (ux, uz) if y < 0.0 else (-ux, -uz)
+    return quat_from_axis_angle((0.0, 1.0, 0.0), math.atan2(-x, -z))
+
+
+def upright_mount(q: Quat) -> Quat:
+    """La rotazione a quarti di giro, attorno all'asse ottico, che raddrizza un telefono tenuto in verticale."""
+    right, up = quat_rotate(q, (1.0, 0.0, 0.0))[1], quat_rotate(q, (0.0, 1.0, 0.0))[1]
+    if math.hypot(right, up) < 0.05:
+        return (0.0, 0.0, 0.0, 1.0)
+    turns = round(math.atan2(right, up) / (math.pi / 2.0))
+    return quat_from_axis_angle((0.0, 0.0, 1.0), -turns * math.pi / 2.0)
+
+
 def relative_motion(calib: Transform, phone: Transform) -> Transform:
     """Moto del telefono rispetto alla posa in cui ha calibrato: calib⁻¹ ∘ phone (nel telaio del telefono calibrato)."""
     return calib.inverse().compose(phone)
