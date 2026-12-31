@@ -85,7 +85,7 @@ NON misurato, e va scritto cosi' ovunque:
 
 15. Firma dei messaggi (v3), utente: «Sì, col QR» (31/12). Scritti e provati libreria, ricevitore e telefono
     finto, e il segreto sul PC (`magicam/secret_store.py`: file, permessi, rinnovo); NON accesa nel prodotto.
-    Mancano, in quest'ordine: QR in Maya con lettore indipendente nella CI (codificatore non scritto); misura
+    Il codificatore QR c'e' (`magicam/qr.py`, letto da OpenCV nella CI). Mancano, in quest'ordine: misura
     di quanti pacchetti con firma sbagliata al secondo reggono le pose vere (fino a 64 verifiche l'uno); il
     ponte che carica il segreto e il pulsante «nuovo» nel pannello; app iOS (portachiavi, camera, 26
     caratteri, vettori in Swift); avviso «app vecchia» nel pannello. Su Windows il permesso del file del

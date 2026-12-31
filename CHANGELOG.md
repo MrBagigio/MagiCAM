@@ -3,6 +3,25 @@
 Una voce per commit che cambia comportamento, in testa: cosa, perche', cosa e' stato misurato, cosa resta aperto.
 «Misurato» vuol dire eseguito, con il numero in `docs/MISURE.md`; altrimenti la voce dice «scritto, non misurato».
 
+### v3 — Firma: il codice QR, senza dipendenze (non ancora accesa) — 2026-12-31
+
+`magicam/qr.py`: un codificatore QR di circa 200 righe, solo libreria standard, per portare il segreto al telefono:
+`MGC3:` e i 26 caratteri, modo alfanumerico, versione 2 (25 x 25 moduli) con correzione M. Nessuno lo disegna
+ancora nel pannello.
+
+Misurato (`tests/test_qr.py`) con un lettore che non e' nostro, OpenCV, installato nella CI solo per i test e
+li' obbligatorio: il segreto si rilegge uguale; 50 segreti a caso a tre grandezze; testi da 1 a 61 caratteri
+sulle due versioni; 3 moduli rovesciati si correggono; la zona dei dati rovesciata NON si legge uguale; un
+altro segreto e' un altro disegno. I bit del formato sono una delle 8 scritture della tabella dello
+standard, uguali nelle due copie. Il disegno ha tutto il margine di correzione: con un modulo rovesciato in 8
+codeword diversi si legge ancora, con 9 no.
+Cinque mutanti del codificatore (campo, formato, coppie, colonna 6, maschera sui moduli fissi). Alla prima
+corsa DUE sopravvivevano (formato sbagliato di un bit, colonna 6 non saltata): il lettore li correggeva da
+solo, mangiandosi il margine. Le due prove qui sopra sono nate per quello; ora cadono tutti e cinque.
+
+Non misurato: letto dalla camera di un iPhone, su uno schermo vero, in Maya. Limite: la maschera si sceglie
+con le regole 1, 2 e 4 dello standard, senza la 3 (ogni maschera resta valida).
+
 ### v3 — Firma: il segreto sul PC (non ancora accesa) — 2026-12-31
 
 `magicam/secret_store.py`: il segreto sta in UN file nella cartella di configurazione dell'utente
