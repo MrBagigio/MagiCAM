@@ -6,6 +6,8 @@ decide qualcosa (prima: `startswith("registro")`) non esiste piu': lo stato sta 
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 from magicam.session import Hold
 
 # colori della spia: un solo posto, letti anche dallo stile del pannello
@@ -179,6 +181,8 @@ def status_line(
     applied_hz: float,
     last_cost_ms: float,
     max_cost_ms: float,
+    unread_dropped: int = 0,
+    jumps: int = 0,
 ) -> str:
     """La riga di stato completa in fondo al pannello (selezionabile; la leggono anche i banchi in Maya)."""
     if running and link_lost:
@@ -191,5 +195,21 @@ def status_line(
         f"{state} · Bonjour {'on' if bonjour else 'off'} · {hold.value} · received {received} · lost {lost} · "
         f"reordered {reordered} · rejected {rejected} · not paired {unpaired} · "
         f"re-anchors {reanchors} · applied {applied_hz:.0f} Hz · "
-        f"tick {last_cost_ms:.2f} ms (max {max_cost_ms:.2f})"
+        f"tick {last_cost_ms:.2f} ms (max {max_cost_ms:.2f}) · dropped unread {unread_dropped} · jumps {jumps}"
     )
+
+
+def notices(
+    *, unread_dropped: int, jumps: int, recovered: Sequence[object], unrecovered: Sequence[object]
+) -> list[str]:
+    """Cio' che prima stava solo nel registro, che il regista non legge. Lista vuota = niente da dire."""
+    out: list[str] = []
+    if unread_dropped:
+        out.append(f"Maya was busy: {unread_dropped} poses were dropped and are missing from the take")
+    if jumps:
+        out.append(f"{jumps} sudden jumps in the tracking: check the camera position, calibrate again if needed")
+    if recovered:
+        out.append("Recovered from an interrupted recording: " + ", ".join(str(p) for p in recovered))
+    if unrecovered:
+        out.append("Could not be recovered, left in the takes folder: " + ", ".join(str(p) for p in unrecovered))
+    return out

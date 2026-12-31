@@ -221,13 +221,7 @@ class MayaCameraBridge:
                 "it during playback. Use a camera with no keyframes (New button); takes go onto cameras of their own."
             )
         self.fault = None
-        self.recovered_takes: list[Path] = []
-        try:  # riprese interrotte da un Maya morto: diventano take prima di cominciare
-            self.recovered_takes = self.take_library().recover_unfinished()
-            for path in self.recovered_takes:
-                log.warning("recovered an unfinished take: %s", path)
-        except Exception:
-            log.exception("recovering unfinished takes")
+        self.recover_takes()
         # MISURATO (F1.1-E, Maya 2026): la lista di xform -matrix e' in cm INTERNI qualunque sia l'unita' della
         # scena (-t invece e' in unita' della UI). Il banco a metri lo aveva mostrato: camera mossa di 1/100.
         self._unit = INTERNAL_UNITS_PER_METER
@@ -549,6 +543,19 @@ class MayaCameraBridge:
         if self.auto_bake if bake is None else bake:
             self.last_bake_keys = self.bake_take(take)
         return path
+
+    def recover_takes(self) -> None:
+        """Riprese interrotte da un Maya morto: diventano take. Il pannello mostra le due liste."""
+        self.recovered_takes: list[Path] = []
+        self.unrecovered_takes: list[Path] = []
+        try:
+            library = self.take_library()
+            self.recovered_takes = library.recover_unfinished()
+            self.unrecovered_takes = list(library.unrecovered)
+            for path in self.recovered_takes:
+                log.warning("recovered an unfinished take: %s", path)
+        except Exception:
+            log.exception("recovering unfinished takes")
 
     def save_unsaved_take(self) -> Path | None:
         if self.unsaved_take is None:

@@ -327,3 +327,14 @@ def test_a_take_saved_at_the_second_try_leaves_no_journal(monkeypatch, tmp_path)
     monkeypatch.setattr(lib, "save", real)
     assert b.save_unsaved_take() is not None
     assert list(tmp_path.glob("*" + takes.JOURNAL_SUFFIX)) == [] and lib.recover_unfinished() == []
+
+
+def test_the_bridge_keeps_what_was_recovered_and_what_was_left_for_the_panel(monkeypatch, tmp_path):
+    b, _r, _calls = bridge(monkeypatch)
+    crashed(60, tmp_path / ("good" + takes.JOURNAL_SUFFIX))
+    bad = tmp_path / ("bad" + takes.JOURNAL_SUFFIX)
+    bad.write_text("garbage\n", encoding="utf-8")
+    monkeypatch.setattr(b, "take_library", lambda: TakeLibrary(tmp_path))
+    b.recover_takes()
+    assert [p.name for p in b.recovered_takes] == ["shot.magicam.json"]  # il nome e' quello della take, non del file
+    assert b.unrecovered_takes == [bad]
