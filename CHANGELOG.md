@@ -3,6 +3,16 @@
 Una voce per commit che cambia comportamento, in testa: cosa, perche', cosa e' stato misurato, cosa resta aperto.
 «Misurato» vuol dire eseguito, con il numero in `docs/MISURE.md`; altrimenti la voce dice «scritto, non misurato».
 
+### v2 — Mirino: formato (16:9, 1,85, 2,39) e margine di sicurezza — 2026-12-31
+
+Sul telefono, sopra l'immagine di Maya, una maschera scura fuori dal formato scelto e una riga tratteggiata al 90%.
+Si scelgono nella sezione Camera («Frame» e «Safe margin») e restano salvati. E' solo disegno sul telefono: al PC
+non va niente e il protocollo non cambia. La geometria sta in `MagiCAMCore/FrameGuide.swift` con 5 test (dentro
+l'immagine, formato giusto, centrato, i quattro formati diversi fra loro).
+
+Non misurato: come si vede su un iPhone (il disegno non e' mai stato guardato). La camera di Maya non cambia
+formato: se la sua immagine e' gia' 2,39, la maschera 2,39 non toglie niente.
+
 ### v2 — Ciak: scena, numero di take, buona o scarta — 2026-12-31
 
 Nel pannello un campo «scene» e due pulsanti, Good e Discard, sull'ultima take. Con una scena scritta le take si

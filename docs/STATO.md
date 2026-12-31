@@ -79,6 +79,10 @@ NON misurato, e va scritto cosi' ovunque:
 13. Secondo gruppo (31/12): A avvisi nel pannello, B profili Wi-Fi nel telefono finto, C ritorno da una chiamata
     senza Recenter. Non cominciati: 13 obiettivi, 14 ciak, 16 formato nel mirino; fermi 10, 15, 17 e il 12.
 
+14. Punti da regista (31/12): 13 obiettivi dal telefono, 14 ciak con buona/scarta, 16 formato e margini nel
+    mirino. Scritti e provati sul PC e nella CI; in Maya e su iPhone non misurati. Aperti: il pannello non mostra
+    l'obiettivo scelto, la lista delle take non ha una finestra, il ciak non si comanda dal telefono.
+
 ## Limiti da rispettare
 
 - Un difetto si dimostra con un test rosso prima di curarlo; un controllo deve saper fallire (contrasto).

@@ -13,6 +13,8 @@ struct ContentView: View {
     @AppStorage("magicam.token") private var tokenText = ""
     @AppStorage("magicam.scale") private var scale = 1.0
     @AppStorage("magicam.viewfinder") private var viewfinderOn = true
+    @AppStorage("magicam.frameFormat") private var frameFormat = FrameFormat.full.rawValue
+    @AppStorage("magicam.safeMargins") private var safeMargins = false
     @StateObject private var browser = PCBrowser()
     // ultimo stato CHIESTO dal telefono: vale solo finche' il PC non risponde con i suoi flag
     @State private var frozenRequested = false
@@ -168,6 +170,7 @@ struct ContentView: View {
                     .resizable()
                     .aspectRatio(contentMode: .fit)
                     .opacity(fresh == .live ? 1 : 0.35)
+                    .overlay(GeometryReader { geo in frameGuides(in: geo.size) })
                 if fresh == .frozen {
                     Text("VIEWFINDER FROZEN")
                         .font(.headline)
@@ -181,9 +184,35 @@ struct ContentView: View {
         }
     }
 
+    /// Formato e margine di sicurezza disegnati sopra l'immagine di Maya (geometria in MagiCAMCore/FrameGuide).
+    @ViewBuilder private func frameGuides(in size: CGSize) -> some View {
+        let aspect = FrameFormat(rawValue: frameFormat)?.aspect
+        let frame = FrameGuide.rect(width: Double(size.width), height: Double(size.height), aspect: aspect)
+        ZStack {
+            if aspect != nil {
+                Path { p in
+                    p.addRect(CGRect(origin: .zero, size: size))
+                    p.addRect(frame)
+                }
+                .fill(Color.black.opacity(0.6), style: FillStyle(eoFill: true))
+                Path { p in p.addRect(frame) }.stroke(Color.white, lineWidth: 1)
+            }
+            if safeMargins {
+                Path { p in p.addRect(FrameGuide.inset(frame, fraction: FrameGuide.safeFraction)) }
+                    .stroke(Color.white.opacity(0.7), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
+            }
+        }
+        .allowsHitTesting(false)
+    }
+
     private var cameraSection: some View {
         Section("Camera") {
             Toggle("Viewfinder (Maya camera view)", isOn: $viewfinderOn)
+            Picker("Frame", selection: $frameFormat) {
+                ForEach(FrameFormat.allCases, id: \.rawValue) { f in Text(f.rawValue).tag(f.rawValue) }
+            }
+            .pickerStyle(.segmented)
+            Toggle("Safe margin (90%)", isOn: $safeMargins)
             HStack {
                 Button("Calibrate") { command(.calibrate) }
                 Spacer()
