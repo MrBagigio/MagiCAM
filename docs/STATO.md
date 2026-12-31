@@ -34,6 +34,9 @@ Aperto: a fine banco Maya spesso non si chiude da solo (nessun thread rimasto e'
 gira, la take scorre piu' in fretta del vero.
 Mirino: 22-23 immagini al secondo a 960 pixel in Maya 2026, telefono finto sullo stesso PC. Orizzonte dritto comunque
 si tenga il telefono a Calibrate (`tests/test_orizzonte.py`).
+App in orizzontale: vista da regia e avvisi (poca luce, pochi dettagli, troppo veloce, ruotato dopo Calibrate), provata nel
+simulatore in CI con pose e luce finte. Le soglie della luce (150 e 250 lumen) sono ipotesi. Visto e non curato: con
+«ROTATED» il banner in verticale resta verde; i comandi coprono i bordi dell'immagine.
 Prossimo (chiesto dall'utente): memoria della stanza (ARWorldMap), altezza vera dal pavimento, poi LiDAR.
 
 Misurato in Maya 2026: installazione e pannello in ogni stato col telefono finto (30/12); collegamento con un

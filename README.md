@@ -14,6 +14,9 @@ and what has not, is listed below. If you try it, an issue saying what happened 
 
 - Moves a Maya camera live from the phone, relative to where you pressed *Calibrate*. The horizon stays level
   however you hold the phone: *Calibrate* takes position and heading, the tilt is always the phone's own.
+- Turn the phone sideways for the director view: the Maya camera as large as the screen allows, with REC, Freeze,
+  Calibrate and lenses at the sides. It warns about low light, few details, moving too fast, and a phone rotated
+  after *Calibrate*. Run in the iPhone simulator with fake poses and light, not on a real iPhone.
 - Freeze and release, recenter, height and dolly locks, motion scale from 0.1x to 10x, without jumps.
 - Records takes against the Maya timeline and writes each one on its own new camera, at the scene frame rate.
 - Holds the camera still when tracking or Wi-Fi drops, then resumes from there.
