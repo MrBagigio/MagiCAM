@@ -31,7 +31,7 @@ collegata con immagine e bande, REC confermato, Freeze confermato, «ROTATED» d
 senza Maya con «REC ASKED» e «Freeze asked», poi «STOP ASKED» e «Release asked». Rossa la prova di prima
 (`testScreens`), nella parte firmata, in due giri su tre: la prova non ritrovava il campo della chiave (riga fuori
 schermo), non rimetteva la chiave e l'app parlava senza firma. E' un difetto della prova; la cura (arrivare al
-campo scorrendo) e' nel commit dopo, la cui CI NON e' stata letta. Visto e non curato: con «ROTATED» il banner in
+campo scorrendo) e' nel commit dopo, 906470f: CI letta, tutti e sette i lavori verdi, simulatore compreso. Visto e non curato: con «ROTATED» il banner in
 verticale resta verde «LIVE»; in orizzontale i bottoni coprono i bordi dell'immagine.
 
 ### v3 — Mirino piu' fluido e grande, e l'orizzonte dritto — 2026-12-31
