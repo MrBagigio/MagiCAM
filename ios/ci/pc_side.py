@@ -19,9 +19,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from magicam import protocol, signing, viewfinder  # noqa: E402
-from magicam.protocol import Command, CommandMessage, StatsFlag, StatsMessage  # noqa: E402
-from magicam.receiver import Receiver  # noqa: E402
+from magicam import protocol, signing, viewfinder
+from magicam.protocol import Command, CommandMessage, StatsFlag, StatsMessage
+from magicam.receiver import Receiver
 
 FAKE_SECRET = b"MAGICAM-FAKE-KEY"  # 16 byte, finti e pubblici: servono solo a questa prova
 CODE = 123456
