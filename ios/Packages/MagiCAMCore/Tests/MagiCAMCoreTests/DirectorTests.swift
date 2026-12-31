@@ -78,6 +78,26 @@ final class DirectorTests: XCTestCase {
         XCTAssertNil(ConfirmedSwitch.pending(asked: nil, confirmed: true))
     }
 
+    // MARK: - telefono ruotato dopo Calibrate
+
+    func testSameOrientationAsAtCalibrateGivesNoNotice() {
+        var w = RotationWatch()
+        XCTAssertFalse(w.rotated(now: 1), "mai calibrato: niente da dire")
+        w.calibrated(quarter: 1)
+        XCTAssertFalse(w.rotated(now: 1), "il caso sano: stesso verso di quando si e' calibrato")
+    }
+
+    func testRotatingAfterCalibrateIsSaidUntilTheNextCalibrate() {
+        var w = RotationWatch()
+        w.calibrated(quarter: 0)
+        XCTAssertTrue(w.rotated(now: 1))
+        w.calibrated(quarter: 1)
+        XCTAssertFalse(w.rotated(now: 1))
+        XCTAssertTrue(w.rotated(now: 0))
+        w.reset()
+        XCTAssertFalse(w.rotated(now: 0))
+    }
+
     // MARK: - mirino
 
     func testImagesArrivingWhileOneIsDecodedAreDropped() {

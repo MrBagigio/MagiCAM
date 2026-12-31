@@ -80,6 +80,30 @@ public enum ConfirmedSwitch: Equatable {
     }
 }
 
+/// Calibrate fissa anche il verso in cui si tiene il telefono (a quarti di giro, lo decide il PC in quel momento).
+/// Se dopo lo si ruota, l'inquadratura in Maya resta girata finche' non si calibra di nuovo: va detto.
+public struct RotationWatch: Equatable {
+    public static let text = "ROTATED · CALIBRATE AGAIN"
+
+    /// Il verso al momento dell'ultimo Calibrate; nil = mai calibrato in questa sessione.
+    public private(set) var atCalibrate: Int?
+
+    public init() {}
+
+    public mutating func calibrated(quarter: Int) {
+        atCalibrate = quarter
+    }
+
+    public mutating func reset() {
+        atCalibrate = nil
+    }
+
+    public func rotated(now quarter: Int) -> Bool {
+        guard let then = atCalibrate else { return false }
+        return then != quarter
+    }
+}
+
 /// Un lavoro alla volta: chi arriva mentre e' occupato viene scartato, e contato.
 public final class BusyGate {
     private let lock = NSLock()

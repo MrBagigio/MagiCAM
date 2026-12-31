@@ -25,6 +25,7 @@ struct ContentView: View {
     @State private var recAsk: Bool?
     @State private var freezeAsk: Bool?
     @State private var showSettings = false
+    @State private var rotation = RotationWatch()
     @Environment(\.verticalSizeClass) private var vSize
 
     private let haptic = UIImpactFeedbackGenerator(style: .medium)
@@ -161,6 +162,15 @@ struct ContentView: View {
                     .background(Color.orange)
                     .cornerRadius(12)
             }
+            if let r = rotatedText {
+                Text(r)
+                    .font(.system(size: 14, weight: .heavy, design: .rounded))
+                    .foregroundColor(.black)
+                    .padding(.horizontal, 10)
+                    .frame(height: 24)
+                    .background(Color.orange)
+                    .cornerRadius(12)
+            }
         }
         .frame(maxWidth: 420)
     }
@@ -284,7 +294,7 @@ struct ContentView: View {
                 .font(.system(size: 26, weight: .heavy, design: .rounded))
                 .minimumScaleFactor(0.6)
                 .lineLimit(1)
-            Text(keyProblem ?? adviceText ?? s.detail)
+            Text(keyProblem ?? rotatedText ?? adviceText ?? s.detail)
                 .font(.system(.subheadline, design: .monospaced))
                 .minimumScaleFactor(0.7)
                 .lineLimit(2)
@@ -416,6 +426,7 @@ struct ContentView: View {
                     manager.secret = KeyStore.load() // nil = col codice, come prima
                     freezeAsk = nil
                     recAsk = nil
+                    rotation.reset()
                     if let pc = browser.selectedService {
                         manager.start(endpoint: pc.endpoint)
                     } else {
@@ -614,6 +625,15 @@ struct ContentView: View {
         command(next ? .freeze : .unfreeze)
     }
 
+    /// Il verso del telefono come lo vede l'interfaccia: 0 verticale, 1 orizzontale. Non distingue i due
+    /// orizzontali (sinistra e destra): girarlo di mezzo giro non da' l'avviso. Aperto.
+    private var quarter: Int { vSize == .compact ? 1 : 0 }
+
+    /// Ruotato dopo Calibrate (il tocco su Calibrate, non la conferma di Maya): MagiCAMCore/Director.swift.
+    private var rotatedText: String? {
+        manager.isRunning && rotation.rotated(now: quarter) ? RotationWatch.text : nil
+    }
+
     /// Gli avvisi di ARKit (poca luce, pochi dettagli, troppo veloce), solo mentre il telefono trasmette.
     private var adviceText: String? {
         guard manager.isRunning, !manager.advice.isEmpty else { return nil }
@@ -635,6 +655,7 @@ struct ContentView: View {
 
     private func command(_ c: CommandCode, value: Float = 0) {
         haptic.impactOccurred()
+        if c == .calibrate { rotation.calibrated(quarter: quarter) }
         manager.send(c, value: value)
     }
 
