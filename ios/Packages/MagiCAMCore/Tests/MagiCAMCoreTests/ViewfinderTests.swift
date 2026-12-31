@@ -6,7 +6,7 @@ import XCTest
 
 final class ViewfinderTests: XCTestCase {
     // header 'MGC2', v2, frame(4), seq 5, t 1.5; frame 3; pezzo 1 di 2; 1203 byte; 480x270; ultimi 3 byte
-    static let frameHex = "4d474332020004000500000000000000000000f83f0300000001000200b3040000e0010e01ffd900"
+    static let frameHex = "4d4743320200040005000000000000000000f83f0300000001000200b3040000e0010e01ffd900"
 
     static func chunk(_ frame: UInt32, _ index: Int, of count: Int, fill: UInt8) -> FrameChunk {
         // ogni pezzo pieno tranne l'ultimo, che ha 10 byte
