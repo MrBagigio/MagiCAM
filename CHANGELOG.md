@@ -12,6 +12,10 @@ in attesa. La prova nel simulatore guarda i due casi opposti: col PC che rispond
 `simulator` e' verde su questo commit. Aperto: un rilascio chiesto senza risposta mostra «Freeze», come REC mostra «REC».
 Non misurato: iPhone vero.
 
+ESITO dell'ottavo giro (f904d1b), letto: ROSSO, 1 fallimento, non su Freeze. Visti «Release» confermato, «Freeze asked»
+senza Maya, comandi FREEZE e UNFREEZE arrivati al PC. Il permesso della camera e' comparso dopo i 2 s che la prova
+aspettava, e il testo del foglio QR esce solo dopo la risposta. Ora la prova lo aspetta fino a 40 s.
+
 ### v3 — Punto 12: il telefono finto comanda Maya vero, e quattro difetti trovati li' — 2026-12-31
 
 Banco nuovo `tests_maya/run_maya_vero.py`: apre Maya 2026 con l'interfaccia e preferenze pulite, e un telefono

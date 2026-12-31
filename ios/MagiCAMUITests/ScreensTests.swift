@@ -38,10 +38,11 @@ final class ScreensTests: XCTestCase {
     }
 
     /// Un avviso di sistema (rete locale, camera): lo si accetta, se c'e'.
-    private func allowSystemAlert() {
+    /// `firstWait`: quanto aspettare «Allow». Nell'ottavo giro quello della camera e' arrivato dopo i 2 s.
+    private func allowSystemAlert(firstWait: TimeInterval = 2) {
         for label in ["Allow", "OK", "Allow While Using App"] {
             let button = springboard.buttons[label]
-            if button.waitForExistence(timeout: 2) {
+            if button.waitForExistence(timeout: label == "Allow" ? firstWait : 2) {
                 button.tap()
                 return
             }
@@ -145,7 +146,7 @@ final class ScreensTests: XCTestCase {
 
         // --- la chiave: QR senza camera, poi i 26 caratteri a mano ----------------------------------------------
         tapButton("Scan the QR from the Maya panel")
-        allowSystemAlert()
+        allowSystemAlert(firstWait: 40)
         if see("Type the key by hand", "senza camera lo scanner deve mandare ai 26 caratteri") { save("qr_no_camera") }
         tapButton("Close")
 
