@@ -118,3 +118,13 @@ NON misurato, e va scritto cosi' ovunque:
 > CHANGELOG con misurato e non misurato, un commit. Niente push, niente Maya sul PC e niente installazioni senza
 > il si' dell'utente nella tua chat. Alla fine aggiorna questo STATO riscrivendolo e manda un solo messaggio con
 > sha ed esito a chi ti ha dato l'incarico.
+
+## Punto 10, app nel simulatore in CI (ramo `simulatore/app-in-ci`, PR 21)
+
+Fatto: sorgente di pose finta solo in Debug, prova XCUITest, lato PC col ricevitore vero, schermate come
+artefatto `simulator-screens`; app e ricevitore si parlano col codice e con la firma (chiave finta). L'esito
+dell'ultimo giro sta nel CHANGELOG, voce «Punto 10»: finche' li' non c'e' scritto verde, il lavoro `simulator`
+e' rosso. Aperto: il pulsante Freeze senza risposta di Maya ha ancora la regola vecchia di REC.
+
+RIMANDATI DALL'UTENTE (2026-12-31), non cominciati: l'app in orizzontale; punto 15, rivedere l'ultima take
+sul telefono; punto 17, fuoco e diaframma con la regola dell'obiettivo (decide Maya, salvo scelta nel pannello).

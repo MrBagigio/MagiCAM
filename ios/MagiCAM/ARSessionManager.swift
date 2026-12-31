@@ -52,6 +52,8 @@ final class ARSessionManager: NSObject, ObservableObject, ARSessionDelegate {
     @Published var keyUnanswered = false
 
     private let session = ARSession()
+    /// Solo nella build di prova: se c'e', le pose vengono da qui e ARKit non parte.
+    private var otherSource: PoseSource?
     private let link = UDPLink()
     private var poseSeq: UInt32 = 0
     private var commandSeq: UInt32 = 0
@@ -61,6 +63,7 @@ final class ARSessionManager: NSObject, ObservableObject, ARSessionDelegate {
     private var interruption = InterruptionTracker()
     private var uiFrameCounter = 0
     private var framesSinceLastPing = 0
+    private var lastPingUptime: TimeInterval = 0
     private var framesPerPing = 60 // un PING al secondo: agli fps del formato scelto
 
     override init() {
@@ -103,6 +106,19 @@ final class ARSessionManager: NSObject, ObservableObject, ARSessionDelegate {
         signedSince = ProcessInfo.processInfo.systemUptime
         signLock.unlock()
         connecting(link)
+        #if MAGICAM_UITEST
+        if TestBuild.fakePoses {
+            let source = FakePoseSource()
+            source.onPose = { [weak self] pose in self?.emit(pose) }
+            otherSource = source
+            tracking = .normal
+            videoFormat = "fake poses (test build)"
+            isRunning = true
+            notice = nil
+            source.start()
+            return
+        }
+        #endif
         let config = ARWorldTrackingConfiguration()
         config.worldAlignment = .gravity
         chooseVideoFormat(for: config)
@@ -136,6 +152,8 @@ final class ARSessionManager: NSObject, ObservableObject, ARSessionDelegate {
     }
 
     func stop() {
+        otherSource?.stop()
+        otherSource = nil
         session.pause()
         link.disconnect()
         isRunning = false
@@ -232,16 +250,25 @@ final class ARSessionManager: NSObject, ObservableObject, ARSessionDelegate {
             imageHeight: UInt16(clamping: Int(resolution.height)),
             exposureOffset: camera.exposureOffset
         )
-        poseSeq &+= 1
-        transmit(PoseEncoder.encode(message))
+        emit(message)
+    }
 
-        // PING col codice ogni secondo: e' cosi' che il PC abbina questo telefono (F4.1) e tiene vivo l'abbinamento
-        framesSinceLastPing += 1
-        if framesSinceLastPing >= framesPerPing {
-            framesSinceLastPing = 0
+    /// Una posa, da ARKit o dalla sorgente finta della build di prova: numero, invio, PING e schermo.
+    private func emit(_ pose: PoseMessage) {
+        // Il PING va col TEMPO, non col numero di pose, e PRIMA della posa. Con «ogni 60 pose», dopo una pausa piu'
+        // lunga dell'abbinamento del PC (3 s) le pose ripartivano prima del PING e si perdevano: nel simulatore
+        // 80-86 «non abbinate» a meta' sessione (2026-12-31); la regola del PC e' in tests/test_hardening.py.
+        let now = ProcessInfo.processInfo.systemUptime
+        if now - lastPingUptime >= 1.0 {
+            lastPingUptime = now
             send(.ping)
             send(.viewfinder, value: wantsViewfinder ? 1 : 0)
         }
+        var message = pose
+        message.seq = poseSeq
+        poseSeq &+= 1
+        transmit(PoseEncoder.encode(message))
+
 
         uiFrameCounter += 1
         if uiFrameCounter % 15 == 0 { // 4 Hz di aggiornamento della UI: non il flusso dei pacchetti

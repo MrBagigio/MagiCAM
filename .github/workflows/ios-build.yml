@@ -56,3 +56,66 @@ jobs:
         with:
           name: xcodebuild-log
           path: xcodebuild.log
+
+  simulator:
+    # L'app vera nel simulatore, con le pose finte della build di prova, contro il ricevitore Python vero.
+    # Le schermate sono un artefatto: si guardano una per una. Non prova ARKit, la camera, la rete vera, Maya.
+    runs-on: macos-latest
+    needs: core-tests
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: XcodeGen e Pillow (solo per l'immagine di prova del mirino)
+        run: |
+          set -e
+          brew install xcodegen
+          python -m pip install pillow
+          cd ios && xcodegen generate
+      - name: Il lato PC, ricevitore vero su 127.0.0.1 (9000 col codice, 9001 con la chiave finta)
+        run: |
+          set -e
+          python ios/ci/pc_side.py --print-key > fake_key.txt
+          nohup python ios/ci/pc_side.py --out pc_side.json > pc_side.log 2>&1 &
+          sleep 3
+          cat pc_side.log
+          test -f pc_side.json
+      - name: Prova nel simulatore
+        run: |
+          set -o pipefail
+          mkdir -p shots
+          UDID=$(xcrun simctl list devices available | grep "iPhone" | grep -v "SE" | head -1 | grep -oE '[0-9A-F-]{36}')
+          xcrun simctl list devices available | grep "$UDID"
+          cd ios
+          TEST_RUNNER_SHOTS_DIR="$GITHUB_WORKSPACE/shots" TEST_RUNNER_MAGICAM_FAKE_KEY="$(cat ../fake_key.txt)" \
+          xcodebuild test -project MagiCAM.xcodeproj -scheme MagiCAMUITests -configuration Debug \
+            -destination "id=$UDID" -derivedDataPath build-sim -resultBundlePath ../result.xcresult \
+            CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=NO \
+            2>&1 | tee ../simulator.log | grep -E "error:|warning: unre|Test Case|XCTAssert|non si vede|manca|\*\* TEST|Executed" || true
+          grep -q "\*\* TEST SUCCEEDED \*\*" ../simulator.log
+      - name: Cosa ha visto il PC
+        if: always()
+        run: |
+          cat pc_side.json || true
+          ls -la shots || true
+          python - <<'PY'
+          import json
+          code, qr = json.load(open("pc_side.json"))
+          print("col codice: pose", code["poses_received"], "comandi", code["commands"])
+          print("con la firma: pose", qr["poses_received"], "comandi", qr["commands"])
+          assert code["poses_received"] > 100, "il ricevitore col codice non ha avuto pose dall'app"
+          assert qr["poses_received"] > 100, "il ricevitore con la firma non ha avuto pose dall'app"
+          assert code["signed_without_key"] > 0, "il telefono con la chiave non ha mai provato sul codice"
+          assert "REC_START" in qr["commands"], "nessun comando firmato accettato"
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: simulator-screens
+          path: |
+            shots
+            pc_side.json
+            pc_side.log
+            simulator.log

@@ -19,6 +19,53 @@ Curati, tutti visti in Maya e non dai test, che saltavano proprio quel passaggio
 Numeri in `docs/MISURE.md`. Aperto: nella seconda corsa Maya non si e' chiuso da solo entro 40 s a prova finita
 (nella prima si'); causa non cercata. Non misurato: iPhone vero, Wi-Fi vero, Maya 2024 e 2025, scene pesanti.
 
+### Punto 10 — L'app vera nel simulatore iOS, nella CI, col ricevitore Python vero — 2026-12-31
+
+Lavoro `simulator` in `ios-build.yml`: l'app (configurazione Debug) gira in un simulatore iPhone, guidata da
+una prova XCUITest (`ios/MagiCAMUITests`), e parla con `ios/ci/pc_side.py`, che usa il RICEVITORE VERO di
+`magicam` su 127.0.0.1 (porta 9000 col codice, 9001 con una chiave FINTA) e un regista di poche righe al posto
+del ponte di Maya. Le pose vengono da `FakePoseSource`, dietro `PoseSource`, compilata solo con
+`MAGICAM_UITEST` (solo Debug): la .ipa Release non la contiene. Le schermate sono l'artefatto
+`simulator-screens`.
+
+Documentazione Apple letta (isSupported, Verifying Device Support): non nomina il simulatore. Quindi si misura:
+la riga «ARKit world tracking here» nella sezione Status della build di prova, nella schermata `status_section`.
+
+Misurato nel secondo giro della CI (a8474e2): col codice 4306 pose ricevute dal ricevitore vero, comandi
+CALIBRATE, CALIBRATE, REC_START, REC_STOP, LENS_SET; con la firma 261 pose e REC_START, REC_STOP firmati,
+0 firme sbagliate, 0 ripetuti: e' la prima volta che l'app e il ricevitore si parlano, anche in v3. I 26
+caratteri scritti a mano e il portachiavi del simulatore funzionano («QR key: set»). 14 schermate.
+
+Difetto VISTO e curato: dopo «Use» la tastiera restava aperta e copriva Start e la conferma. Ora si chiude.
+Nel secondo giro mancavano, per colpa della prova: l'immagine del mirino (il regista aspettava una richiesta
+che il ricevitore tiene per se') e l'avviso «No signed answer» (Start era sotto la tastiera).
+
+Terzo giro (331de05): il mirino mostra l'immagine mandata dal ricevitore vero (489 immagini), col formato
+2,39 scelto. Ma la prova e' ROSSA: col mirino acceso restava in fondo al modulo e non trovava piu' i bottoni,
+quindi le schermate della chiave e della sessione firmata in quel giro mancano (ci sono nel secondo). Curata
+la prova (trascina nella parte bassa dello schermo); il quarto giro NON e' stato letto: il lavoro `simulator`
+e' da considerare rosso finche' qualcuno non lo legge.
+
+Visto nelle schermate e NON curato: (1) nel simulatore «ARKit world tracking here: NOT supported»; (2) il foglio
+del QR non ha un bottone per chiudere, solo il gesto verso il basso; (3) col codice, 80-86 pose arrivano «non
+abbinate» a meta' sessione e il banner le conta come perse: causa non trovata; (4) col mirino acceso al modulo
+resta meno di meta' schermo; (5) nella build di prova «Tracking ARKit: normal» lo dice la sorgente finta.
+Mai viste: l'avviso «No signed answer from Maya» e la schermata 2,39 con le bande (non guardata).
+
+Quinto giro, dalla rilettura delle 24 schermate (cure nell'app):
+- REC CHE MENTIVA: senza uno stato fresco di Maya il pulsante diventava «STOP TAKE» per la sola richiesta. Ora
+  registra solo se lo dice Maya; se la richiesta e' in attesa il pulsante dice «REC ASKED · NO REPLY». La prova
+  lo guarda su una porta dove non ascolta nessuno. Il pulsante Freeze ha la stessa regola di prima: NON curato.
+- POSE PERSE: il PING partiva ogni 60 pose, non ogni secondo. Dimostrato sul PC (`test_hardening.py`): dopo una
+  pausa oltre i 3 s dell'abbinamento, 59 pose su 59 scartate fino al PING; col PING prima, 0. Ora il PING va
+  col tempo e prima della posa. Che nel simulatore la pausa ci sia stata davvero resta un'ipotesi: si vede dal
+  conto «unpaired» del giro finale.
+- Il banner ha altezza fissa (REC non si sposta piu' con l'avviso su due righe); la porta si scrive «9000»,
+  non «9,000»; il foglio del QR ha «Close»; la tastiera si chiude dopo «Use».
+- La prova scorre il modulo, non il centro dello schermo.
+
+Non prova: ARKit, la camera, il QR letto davvero, la rete vera, Maya e il suo ponte, un iPhone vero.
+
 ### v3 — Firma: l'app iOS prende la chiave dal QR e firma — 2026-12-31
 
 Nell'app, nella sezione Connection e solo a sessione ferma: «Scan the QR from the Maya panel» (la camera si

@@ -52,3 +52,34 @@ targets:
         CODE_SIGNING_REQUIRED: "NO"
         CODE_SIGNING_ALLOWED: "NO"
         DEVELOPMENT_TEAM: ""
+      configs:
+        # la sorgente di pose finta e i comandi della prova esistono SOLO in Debug: la .ipa (Release) non li ha
+        Debug:
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG MAGICAM_UITEST
+  MagiCAMUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: MagiCAMUITests
+    dependencies:
+      - target: MagiCAM
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.mrbagigio.magicam.uitests
+        GENERATE_INFOPLIST_FILE: true
+        TEST_TARGET_NAME: MagiCAM
+
+schemes:
+  MagiCAM:
+    build:
+      targets:
+        MagiCAM: all
+  MagiCAMUITests:
+    build:
+      targets:
+        MagiCAM: all
+        MagiCAMUITests: [test]
+    test:
+      config: Debug
+      targets:
+        - MagiCAMUITests

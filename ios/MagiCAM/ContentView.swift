@@ -15,6 +15,7 @@ struct ContentView: View {
     @State private var scanning = false
     @State private var keyText = ""
     @State private var keyNote = ""
+    @FocusState private var keyFieldFocused: Bool
     @AppStorage("magicam.scale") private var scale = 1.0
     @AppStorage("magicam.viewfinder") private var viewfinderOn = true
     @AppStorage("magicam.frameFormat") private var frameFormat = FrameFormat.full.rawValue
@@ -45,6 +46,12 @@ struct ContentView: View {
         }
         .navigationViewStyle(.stack)
         .onAppear {
+            #if MAGICAM_UITEST
+            // la prova nel simulatore dice dove sta il PC finto: niente di questo e' nella build Release
+            if let h = TestBuild.value("MAGICAM_HOST") { host = h }
+            if let p = TestBuild.value("MAGICAM_PORT").flatMap({ Int($0) }) { port = p }
+            if let t = TestBuild.value("MAGICAM_TOKEN") { tokenText = t }
+            #endif
             browser.start()
             manager.wantsViewfinder = viewfinderOn
         }
@@ -89,7 +96,8 @@ struct ContentView: View {
                 .multilineTextAlignment(.center)
         }
         .foregroundColor(.white)
-        .frame(maxWidth: .infinity)
+        // altezza FISSA: con l'avviso su due righe il banner cresceva e REC si spostava sotto il dito
+        .frame(maxWidth: .infinity, minHeight: 76, maxHeight: 76)
         .padding(.vertical, 12)
         .padding(.horizontal, 8)
         .background(color(s.level))
@@ -100,10 +108,12 @@ struct ContentView: View {
 
     private var bigRecButton: some View {
         Button {
-            recordingRequested = !recording
+            recordingRequested = !(recording || recPending)
             command(recordingRequested ? .recStart : .recStop)
         } label: {
-            Text(recording ? "■  STOP TAKE" : "●  REC")
+            Text(recording ? "■  STOP TAKE" : (recPending ? "REC ASKED · NO REPLY" : "●  REC"))
+                .minimumScaleFactor(0.6)
+                .lineLimit(1)
                 .font(.system(size: 28, weight: .black, design: .rounded))
                 .frame(maxWidth: .infinity, minHeight: 64)
                 .foregroundColor(.white)
@@ -140,16 +150,23 @@ struct ContentView: View {
         Button("Scan the QR from the Maya panel") { scanning = true }
             .disabled(manager.isRunning)
             .sheet(isPresented: $scanning) {
-                QRScannerView { secret in
-                    scanning = false
-                    useKey(secret)
-                }
+                QRScannerView(
+                    onKey: { secret in
+                        scanning = false
+                        useKey(secret)
+                    },
+                    onClose: { scanning = false }
+                )
             }
         HStack {
             TextField("or type the 26-character key", text: $keyText)
                 .textInputAutocapitalization(.characters)
                 .disableAutocorrection(true)
+                .focused($keyFieldFocused)
+                .submitLabel(.done)
             Button("Use") {
+                // VISTO nel simulatore (2026-12-31): la tastiera restava aperta e copriva Start e la conferma
+                keyFieldFocused = false
                 if let secret = Signing.secret(fromText: keyText) {
                     useKey(secret)
                 } else {
@@ -178,7 +195,7 @@ struct ContentView: View {
                 .textInputAutocapitalization(.never)
                 .disableAutocorrection(true)
                 .disabled(manager.isRunning)
-            TextField("UDP port", value: $port, format: .number)
+            TextField("UDP port", value: $port, format: .number.grouping(.never))
                 .keyboardType(.numberPad)
                 .disabled(manager.isRunning)
             TextField("Code shown on the MagiCAM panel (empty = none)", text: $tokenText)
@@ -314,6 +331,9 @@ struct ContentView: View {
 
     private var statusSection: some View {
         Section("Status") {
+            #if MAGICAM_UITEST
+            row("ARKit world tracking here", ARWorldTrackingConfiguration.isSupported ? "supported" : "NOT supported")
+            #endif
             row("Network", linkText)
             row("Tracking ARKit", ARSessionManager.describe(manager.tracking))
             row("Video format", manager.videoFormat)
@@ -353,8 +373,15 @@ struct ContentView: View {
         freshStats?.flags.contains(.frozen) ?? frozenRequested
     }
 
+    /// Registra SOLO se lo dice uno stato fresco di Maya. VISTO nel simulatore (2026-12-31): senza risposta il
+    /// pulsante diventava STOP TAKE per la sola richiesta, cioe' diceva che registrava quando nessuno lo sapeva.
     private var recording: Bool {
-        freshStats?.flags.contains(.recording) ?? recordingRequested
+        freshStats?.flags.contains(.recording) ?? false
+    }
+
+    /// Rec chiesto, e Maya non ha (ancora) risposto: si dice cosi', non «sta registrando».
+    private var recPending: Bool {
+        manager.isRunning && freshStats == nil && recordingRequested
     }
 
     private var scaleLabel: String {

@@ -391,3 +391,31 @@ def test_a_recenter_sent_by_the_app_after_the_call_makes_the_camera_jump_back():
     """MISURA del perche' l'app non deve mandarlo: arriva qualche posa dopo, e riporta la camera indietro."""
     _, jump = after_a_call(10)
     assert jump == pytest.approx(0.10, abs=1e-6)
+
+
+def test_after_a_silence_longer_than_the_pairing_the_poses_are_dropped_until_the_next_ping():
+    """Punto 10, visto nel simulatore: 80-86 pose «non abbinate» a meta' sessione. Il telefono mandava il PING ogni
+    60 pose, non ogni secondo: dopo una pausa piu' lunga di PAIR_TTL_S le pose arrivano PRIMA del PING e si perdono.
+    Questo test fissa la regola del PC (e' voluta): la cura sta nel telefono, che saluta prima di riprendere."""
+    from magicam.receiver import PAIR_TTL_S, Receiver
+
+    r = Receiver(port=0, expected_token=4242)
+    r._handle(command(Command.PING, token=4242, seq=1), A, 10.0)
+    for i in range(60):
+        r._handle(pose(i, 10.0 + i / 60), A, 10.0 + i / 60)
+    assert r.stats.received == 60 and r.stats.unpaired == 0
+    back = 11.0 + PAIR_TTL_S + 0.5  # l'app e' stata ferma: niente pose e niente PING
+    for i in range(59):  # riprende: 59 pose, il PING arriverebbe solo alla sessantesima
+        r._handle(pose(60 + i, back + i / 60), A, back + i / 60)
+    assert r.stats.unpaired == 59, r.stats.unpaired  # tutte perse
+    r._handle(command(Command.PING, token=4242, seq=2), A, back + 1.0)
+    r._handle(pose(200, back + 1.01), A, back + 1.01)
+    assert r.stats.received == 61
+    # contrasto, la cura del telefono: il PING PRIMA della prima posa dopo la pausa, e non se ne perde nessuna
+    r2 = Receiver(port=0, expected_token=4242)
+    r2._handle(command(Command.PING, token=4242, seq=1), A, 10.0)
+    r2._handle(pose(0, 10.0), A, 10.0)
+    r2._handle(command(Command.PING, token=4242, seq=2), A, back)
+    for i in range(59):
+        r2._handle(pose(1 + i, back + i / 60), A, back + i / 60)
+    assert r2.stats.unpaired == 0 and r2.stats.received == 60
