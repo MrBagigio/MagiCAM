@@ -44,6 +44,16 @@ NON misurato, e va scritto cosi' ovunque:
    - mirino: da provare in Maya e su un iPhone vero, coi numeri da scrivere in `docs/MISURE.md`;
    - riconnessione e Calibrate rifiutato da provare su un iPhone vero, spegnendo e riaccendendo il Wi-Fi;
    - ogni cambio di byte va fatto insieme in `magicam/protocol.py`, in `MagiCAMCore` e nei vettori dei due test.
+1b. Telefono simulato (chiesto dall'utente il 31/12, non cominciato; ramo e PR suoi, dopo il mirino):
+   - telefono finto in Python, profilo «iPhone 13 Pro», estendendo `magicam/simulator.py`: codice e PING, comandi,
+     lettura delle stats, richiesta e ricomposizione del mirino, focale e misura dell'immagine, mano che trema,
+     buchi di rete, app che riparte; contro il ricevitore vero in loopback. Deve saper fallire: provarlo contro
+     un difetto gia' curato (per esempio il test A, tolta la cura);
+   - l'app vera nel simulatore iOS sulla CI, con una sorgente di pose finta al posto di ARKit e schermate salvate.
+     Prima va letto sulla documentazione Apple se ARKit gira nel simulatore: per ora e' un'ipotesi che non giri;
+   - l'app non legge il giroscopio: prende da ARKit la posa gia' fusa. Si simula l'uscita di ARKit;
+   - le misure del telefono da una fonte Apple o da `docs/MISURE.md`, con la fonte scritta; il resto e' ipotesi;
+   - tutto cio' che e' simulato resta «non misurato su un iPhone vero».
 2. Esportazione USD solo da riga di comando: nel pannello non c'e' un pulsante. FBX no, per ora.
 3. Con «da Maya» una take non ha chiavi di focale; `tests_maya/run_bench_bake.py` e' scritto per la focale dal
    telefono e va rifatto con la scelta esplicita.
