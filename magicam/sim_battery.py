@@ -185,6 +185,26 @@ def two_phones(r: Receiver, phones: list[FakePhone]):  # type: ignore[no-untyped
     )
 
 
+_SECRET = bytes(range(16))  # un segreto di prova, uguale a quello dei test: non protegge niente
+_SIGNED = ("received", "lost", "unsigned", "bad_signature", "replayed")
+
+
+def signed_clean(r: Receiver, phones: list[FakePhone]):  # type: ignore[no-untyped-def]
+    r.set_secret(_SECRET)
+    _phone(r, phones, seed=1, secret=_SECRET).run(10.0)
+    want = {"received": 600.0, "lost": 0.0, "unsigned": 0.0, "bad_signature": 0.0, "replayed": 0.0}
+    return want, lambda: _counts(r, *_SIGNED)
+
+
+def signed_intruders(r: Receiver, phones: list[FakePhone]):  # type: ignore[no-untyped-def]
+    r.set_secret(_SECRET)
+    _phone(r, phones, seed=2).run(1.0)  # un'app di prima, non firmata: 2 PING, 1 mirino, 60 pose
+    _phone(r, phones, seed=3, secret=bytes(16)).run(1.0)  # un altro segreto: 2 saluti, e non parte mai
+    _phone(r, phones, seed=1, secret=_SECRET).run(2.0)
+    want = {"received": 120.0, "lost": 0.0, "unsigned": 63.0, "bad_signature": 2.0, "replayed": 0.0}
+    return want, lambda: _counts(r, *_SIGNED)
+
+
 SCENARIOS: list[tuple[str, Callable]] = [  # type: ignore[type-arg]
     ("10 s of a hand-held phone, clean network", clean),
     ("5% of the packets lost", _loss(0.05)),
@@ -198,6 +218,8 @@ SCENARIOS: list[tuple[str, Callable]] = [  # type: ignore[type-arg]
     ("wrong pairing code", wrong_code),
     ("pairing code changed while streaming", code_changed),
     ("two phones at once", two_phones),
+    ("signed messages (v3): 10 s of a hand-held phone", signed_clean),
+    ("signed messages (v3): an older app and a phone with another key are refused", signed_intruders),
 ]
 
 

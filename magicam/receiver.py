@@ -24,7 +24,7 @@ from collections import deque
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 
-from magicam import protocol
+from magicam import protocol, signing
 from magicam.protocol import Command, CommandMessage, PoseMessage, ProtocolError
 from magicam.session import scale_is_valid
 
@@ -37,6 +37,8 @@ STALE_AFTER_S = 0.5  # senza pacchetti per piu' di cosi' lo stato e' «perso»
 PAIR_TTL_S = 3.0  # un abbinamento vale per cosi' tanto dopo l'ultimo PING col codice giusto O l'ultima posa
 RECENT_MAXLEN = 1024  # pose accettate in attesa del tick (~17 s a 60 Hz): la take le vuole TUTTE
 JUMP_SPEED_M_S = 50.0  # oltre, fra due pose vicine, non e' una mano: ARKit si e' riposizionato
+RUNS_PER_ADDRESS = 4  # corse dell'app ricordate per indirizzo (firma v3)
+RUN_TABLE_MAX = 64  # indirizzi ricordati
 GUESS_BURST = 5  # codici sbagliati che un indirizzo puo' mandare di fila prima del freno
 GUESS_REFILL_S = 2.0  # poi un tentativo ogni cosi' tanto (1 milione di codici: ~23 giorni per provarli tutti)
 GUESS_TABLE_MAX = 256  # indirizzi ricordati dal freno
@@ -55,6 +57,9 @@ class Stats:
     other_sender: int = 0  # pose di un secondo telefono mentre il primo trasmette: scartate
     throttled: int = 0  # comandi non guardati perche' quell'indirizzo ha sbagliato troppi codici di fila
     takeovers: int = 0  # il telefono attivo e' cambiato (app riaperta su un'altra porta, o primo telefono zitto)
+    unsigned: int = 0  # col segreto impostato: pacchetti v2 non firmati (un'app di prima), rifiutati
+    bad_signature: int = 0  # firmati con una chiave che non e' la nostra, o alterati in viaggio
+    replayed: int = 0  # firmati bene ma gia' visti o piu' vecchi dell'ultimo: ripetuti, o arrivati tardi
     jumps: int = 0  # pose a piu' di JUMP_SPEED_M_S dalla precedente: contate, non scartate
     unread_dropped: int = 0  # pose buttate perche' nessuno le ha prese in tempo (Maya fermo oltre ~17 s)
     internal_errors: int = 0  # eccezioni mentre si trattava un pacchetto: contate, il thread continua
@@ -93,6 +98,17 @@ class Stats:
         self._offsets.clear()
 
 
+@dataclass
+class _Run:
+    """Una corsa dell'app (dal suo avvio alla sua chiusura), con le sue due chiavi di sessione."""
+
+    run_id: int
+    key_in: bytes
+    key_out: bytes
+    max_t: float = float("-inf")
+    last_cmd_seq: int = -1
+
+
 class Receiver:
     def __init__(
         self,
@@ -109,6 +125,11 @@ class Receiver:
         self._lock = threading.Lock()
         self._latest: tuple[PoseMessage, float] | None = None
         self._recent: deque[PoseMessage] = deque(maxlen=RECENT_MAXLEN)
+        self._secret: bytes | None = None
+        self._nonce = b""
+        self._static_in = b""
+        self._session_seq = 0
+        self._runs: dict[tuple[str, int], list[_Run]] = {}
         self._last_sender: tuple[str, int] | None = None
         self._paired: dict[tuple[str, int], float] = {}  # mittente -> perf_counter dell'ultimo token giusto
         self._active: tuple[str, int] | None = None  # l'UNICO mittente le cui pose muovono la camera
@@ -231,7 +252,10 @@ class Receiver:
             return False
         try:
             for data in datagrams:
-                sock.sendto(data, dest)
+                sealed = self._seal_for(dest, data)
+                if sealed is None:
+                    return False
+                sock.sendto(sealed, dest)
         except OSError as e:
             log.debug("frame not sent to %s: %s", dest, e)
             return False
@@ -244,8 +268,11 @@ class Receiver:
             sock = self._sock
         if dest is None or sock is None:
             return False
+        sealed = self._seal_for(dest, data)
+        if sealed is None:
+            return False
         try:
-            sock.sendto(data, dest)
+            sock.sendto(sealed, dest)
         except OSError as e:  # rete giu', destinatario irraggiungibile: le stats sono un di piu'
             log.debug("stats not sent to %s: %s", dest, e)
             return False
@@ -296,7 +323,137 @@ class Receiver:
                     if self.stats.internal_errors <= 3:
                         log.exception("error while handling a packet from %s", addr)
 
+    # --- firma (v3) ---------------------------------------------------------------------------------------------
+
+    def set_secret(self, secret: bytes | None) -> None:
+        """Imposta (o toglie) il segreto. Ogni chiamata apre una sessione nuova: chi era collegato deve salutare
+        di nuovo, e i pacchetti firmati per la sessione di prima non passano piu'."""
+        with self._lock:
+            previous = signing.nonce_time(self._nonce) if self._nonce else 0
+            self._secret = secret
+            self._nonce = b"" if secret is None else signing.new_nonce(max(time.time(), previous + 1))
+            self._static_in = b"" if secret is None else signing.static_key(secret, signing.PHONE_TO_PC)
+            self._runs.clear()
+            self._paired.clear()
+            self._viewfinder.clear()
+
+    @property
+    def secret_set(self) -> bool:
+        return self._secret is not None
+
+    @property
+    def session_nonce(self) -> bytes:
+        return self._nonce
+
+    def _run_for(self, addr: tuple[str, int], run_id: int) -> _Run:
+        """La corsa dell'app `run_id` vista da `addr`. Se ne tengono poche per indirizzo: un saluto vecchio
+        rimandato da chi falsifica l'indirizzo aggiunge una corsa, non toglie quella del telefono vero."""
+        secret = self._secret
+        assert secret is not None
+        with self._lock:
+            runs = self._runs.get(addr)
+            if runs is None:
+                if len(self._runs) >= RUN_TABLE_MAX:
+                    del self._runs[next(iter(self._runs))]
+                runs = self._runs[addr] = []
+            for run in runs:
+                if run.run_id == run_id:
+                    return run
+            run = _Run(
+                run_id,
+                signing.session_key(secret, signing.PHONE_TO_PC, self._nonce, run_id),
+                signing.session_key(secret, signing.PC_TO_PHONE, self._nonce, run_id),
+            )
+            runs.append(run)
+            if len(runs) > RUNS_PER_ADDRESS:
+                # si butta la piu' vecchia che non ha mai portato una posa buona; se tutte ne hanno, la piu' vecchia
+                idle = [x for x in runs[:-1] if x.max_t == float("-inf")]
+                runs.remove(idle[0] if idle else runs[0])
+            return run
+
+    def _seal_for(self, dest: tuple[str, int], data: bytes) -> bytes | None:
+        """Senza segreto il datagramma com'e'; col segreto firmato per l'ultima corsa buona di `dest`, o None."""
+        with self._lock:
+            if self._secret is None:
+                return data
+            runs = self._runs.get(dest)
+            if not runs:
+                return None
+            live = [x for x in runs if x.max_t != float("-inf")]
+            key = (live[-1] if live else runs[-1]).key_out
+        return signing.seal(key, data)
+
+    def _handle_signed(self, data: bytes, addr: tuple[str, int], now: float) -> None:
+        st = self.stats
+        version = signing.version_of(data)
+        if version == signing.PLAIN_VERSION:
+            st.unsigned += 1  # un'app di prima: non e' «muta», e' rifiutata, e si conta per dirlo
+            return
+        if version != signing.SIGNED_VERSION:
+            st.rejected += 1
+            return
+        secret = self._secret
+        if secret is None:
+            return
+        plain = signing.open_sealed(self._static_in, data)
+        if plain is not None:  # il saluto: l'unica cosa che la chiave fissa firma
+            try:
+                hello = protocol.unpack(plain)
+            except ProtocolError:
+                st.rejected += 1
+                return
+            if not isinstance(hello, CommandMessage) or hello.cmd is not Command.PING:
+                st.rejected += 1
+                return
+            self._run_for(addr, hello.token)
+            st.commands += 1
+            with self._lock:
+                self._last_sender = addr
+                self._session_seq += 1
+                reply = signing.pack_session(secret, self._session_seq, self._nonce, hello.token)
+                sock = self._sock
+            if sock is not None:
+                try:
+                    sock.sendto(reply, addr)  # ripetuta a ogni saluto: se una si perde arriva la prossima
+                except OSError as e:
+                    log.debug("session number not sent to %s: %s", addr, e)
+            return
+        with self._lock:
+            runs = list(self._runs.get(addr, ()))
+        run = None
+        for candidate in reversed(runs):
+            plain = signing.open_sealed(candidate.key_in, data)
+            if plain is not None:
+                run = candidate
+                break
+        if run is None or plain is None:
+            st.bad_signature += 1
+            return
+        try:
+            msg = protocol.unpack(plain)
+        except ProtocolError as e:
+            st.rejected += 1
+            log.debug("rejected from %s: %s", addr, e)
+            return
+        if isinstance(msg, PoseMessage):
+            # Un pacchetto vecchio ma firmato non deve passare per «app ripartita»: dentro una corsa il tempo del
+            # sensore va solo avanti, silenzio o no. L'app che riparte davvero ha una corsa nuova.
+            if msg.t_sensor <= run.max_t:
+                st.replayed += 1
+                return
+            run.max_t = msg.t_sensor
+            self._accept_pose(msg, addr, now)
+        elif isinstance(msg, CommandMessage):
+            if msg.seq <= run.last_cmd_seq:
+                st.replayed += 1
+                return
+            run.last_cmd_seq = msg.seq
+            self._dispatch_command(msg, addr, now)
+
     def _handle(self, data: bytes, addr: tuple[str, int], now: float) -> None:
+        if self._secret is not None:
+            self._handle_signed(data, addr, now)
+            return
         try:
             msg = protocol.unpack(data)
         except ProtocolError as e:
@@ -325,6 +482,12 @@ class Receiver:
                 self.stats.rejected += 1
                 log.warning("command %s with the wrong pairing code from %s", msg.cmd.name, addr)
                 return
+            self._dispatch_command(msg, addr, now)
+        # StatsMessage in ingresso: non previsto dal telefono, ignorato ma non contato come errore
+
+    def _dispatch_command(self, msg: CommandMessage, addr: tuple[str, int], now: float) -> None:
+        """Un comando gia' autenticato (dal codice in v2, dalla firma in v3)."""
+        if True:
             if msg.cmd is Command.SCALE_SET and not scale_is_valid(msg.value):
                 # MISURATO prima della cura (test C): scala 0 dalla rete fermava il ponte, take compresa
                 self.stats.rejected += 1
@@ -344,13 +507,12 @@ class Receiver:
                 return
             if self.on_command is not None:
                 self.on_command(msg, addr)
-        # StatsMessage in ingresso: non previsto dal telefono, ignorato ma non contato come errore
 
     def _is_paired(self, addr: tuple[str, int], now: float, renew: bool = False) -> bool:
         """Abbinato adesso? Con `renew` l'abbinamento si rinnova nella stessa presa del lock che lo legge."""
         with self._lock:
-            if self._expected_token is None:
-                return True
+            if self._expected_token is None or self._secret is not None:
+                return True  # col segreto l'abbinamento e' la firma, pacchetto per pacchetto
             t = self._paired.get(addr)
             ok = t is not None and now - t <= PAIR_TTL_S
             if ok and renew:

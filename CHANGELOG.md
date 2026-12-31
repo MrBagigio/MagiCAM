@@ -3,6 +3,29 @@
 Una voce per commit che cambia comportamento, in testa: cosa, perche', cosa e' stato misurato, cosa resta aperto.
 «Misurato» vuol dire eseguito, con il numero in `docs/MISURE.md`; altrimenti la voce dice «scritto, non misurato».
 
+### v3 — Firma dei messaggi: libreria, ricevitore e telefono finto (non ancora accesa) — 2026-12-31
+
+L'utente ha scelto il QR. Primo pezzo, che regge da solo: `magicam/signing.py` (solo `hmac` e `hashlib`),
+il ricevitore che con `set_secret` accetta solo pacchetti firmati, il telefono finto che parla v3. Il formato
+e le regole stanno in `docs/PROTOCOL.md`. Nel prodotto NON e' accesa: nessuno chiama `set_secret`, quindi
+senza segreto tutto va come prima (provato: i 409 test di prima restano verdi).
+
+Misurato, fuori da Maya (`tests/test_signing.py`, 16 test): HMAC-SHA256 contro i casi 1 e 2 della RFC 4231;
+un bit cambiato in qualunque punto del pacchetto non passa; rifiutati il pacchetto falso, l'alterato, il
+ripetuto (anche dopo 60 s di silenzio, dove la v2 lo prendeva per un'app ripartita), quello di un'altra
+sessione, quello col verso sbagliato, e l'app di prima non firmata (contata a parte). L'app ripartita da
+seq 0 funziona. Stop e Start del PC col telefono acceso: il telefono si riprende da solo al saluto dopo.
+Numero di sessione perso una volta: arriva col saluto dopo. 400 pacchetti da un indirizzo falsificato non
+tengono piu' fuori il telefono vero (in v2 senza firma il limite resta, e il suo test resta). Verifica di
+una posa: 2,3 microsecondi su questo PC, una corsa sola. Batteria: 14 scenari su 14, due firmati.
+Quattro mutanti (ripetuti non controllati, firma non confrontata, stessa chiave nei due versi, v2 accettata
+col segreto): ognuno fa cadere almeno due test.
+
+NON scritto, e serve prima di accenderla: il segreto sul PC (dove sta, chi lo legge) e il pulsante per farne
+uno nuovo; il QR in Maya col suo lettore indipendente nella CI; l'app iOS (portachiavi, camera per il QR, i
+26 caratteri a mano, CryptoKit, gli stessi vettori in Swift); il pannello che dice «app vecchia»; il ponte che
+manda stats e mirino firmati dentro Maya. Non misurato: niente in Maya ne' su iPhone.
+
 ### v2 — Mirino: formato (16:9, 1,85, 2,39) e margine di sicurezza — 2026-12-31
 
 Sul telefono, sopra l'immagine di Maya, una maschera scura fuori dal formato scelto e una riga tratteggiata al 90%.

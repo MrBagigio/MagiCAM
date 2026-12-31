@@ -5,7 +5,7 @@ from magicam import receiver, sim_battery
 
 def test_every_scenario_passes():
     results = sim_battery.battery()
-    assert len(results) == 12
+    assert len(results) == 14
     assert [r.name for r in results if not r.ok] == []
 
 

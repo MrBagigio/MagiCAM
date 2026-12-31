@@ -119,46 +119,58 @@ Si rifiuta un pezzo col conto o le lunghezze che non tornano. Datagramma al mass
 
 Provato in `tests/test_viewfinder.py` e `ViewfinderTests.swift`. NON provato in Maya ne' su un iPhone.
 
-## Firma dei messaggi — DISEGNO, non implementato (2026-12-31)
+## Firma dei messaggi (v3) — scritta nel ricevitore, NON ancora accesa nel prodotto (2026-12-31)
 
-Fermo al disegno perche' cambia come il regista abbina il telefono: la scelta e' dell'utente.
+Stato: la libreria (`magicam/signing.py`), il ricevitore e il telefono finto la parlano e sono provati
+(`tests/test_signing.py`). NON c'e' ancora: il pulsante nel pannello, il QR, il posto dove il PC tiene il
+segreto, l'app iOS. Finche' nessuno chiama `Receiver.set_secret`, tutto va come in v2.
 
-**Che cosa chiude.** Oggi chi sta sulla stessa rete puo' mandare pose finte a un telefono abbinato di cui
-falsifica l'indirizzo, e con codici sbagliati puo' impedire al telefono vero di abbinarsi (limite scritto in
-`tests/test_hardening.py`). Con la firma un pacchetto senza la chiave si scarta prima di toccare qualunque stato:
-il freno ai codici non serve piu' e non puo' piu' essere usato contro il telefono vero.
+Solo autenticita': chi ascolta la rete VEDE il movimento e il mirino, ma non puo' cambiarli ne' fingersi il
+telefono o il PC. Niente cifratura. Solo HMAC-SHA256 delle librerie di sistema (`hmac` in Python, CryptoKit
+su iOS): nessuna crittografia scritta in casa.
 
-**Perche' il codice a 6 cifre non basta come chiave.** Chi ascolta UN pacchetto firmato puo' provare a tavolino
-tutti i 1.000.000 di codici finche' la firma torna. Allungare il calcolo (PBKDF2) sposta il conto da secondi a
-ore di una scheda grafica: non e' una difesa. Uno scambio di chiavi che regga un codice corto (PAKE) chiede curve
-ellittiche, che la libreria standard di Python non ha: scriverle a mano sarebbe crittografia fatta in casa, e una
-dipendenza obbligatoria in `magicam/` e' esclusa.
+- Segreto: 16 byte a caso scelti dal PC. Il telefono lo prende una volta: QR, o 26 caratteri a mano
+  (base32, a gruppi di 4). Non va mai nel registro, nelle take, nei messaggi d'errore.
+- Datagramma firmato = quello della v2 col campo `version` a 3, piu' 16 byte in coda:
+  `HMAC-SHA256(chiave, tutti i byte prima)[:16]`. Pose 78 byte, comando 46, stats 49.
+- Chiavi (H = HMAC-SHA256, segreto come chiave):
+  - fissa del verso: `H("magicam v3 phone->pc")` e `H("magicam v3 pc->phone")`;
+  - di sessione: `H(verso || numero_di_sessione[8] || numero_di_corsa[4, little endian])`.
+- Numero di sessione: 8 byte scelti dal PC a ogni Start (4 di ora unix big endian, 4 a caso).
+  Numero di corsa: 4 byte a caso scelti dall'app a ogni avvio.
+- Saluto (telefono → PC): un PING firmato con la chiave FISSA, col numero di corsa nel campo `token`.
+  E' l'unico messaggio che la chiave fissa firma verso il PC. Parte al collegamento e poi ogni secondo.
+- Sessione (PC → telefono), tipo 5, 48 byte: intestazione, numero di sessione (8), numero di corsa (4),
+  firma con la chiave fissa. Il PC la manda in risposta a OGNI saluto.
+- Tutto il resto (pose, comandi, stats, pezzi del mirino) e' firmato con la chiave di sessione del suo verso.
 
-**Proposta.** Un segreto lungo, una volta sola.
-- Il pannello genera 128 bit a caso e li mostra come codice QR (e come 26 caratteri, per chi non puo' inquadrare).
-  Il telefono lo inquadra una volta e lo tiene nel portachiavi; da li' in poi nessun codice da digitare.
-- Ogni datagramma porta in coda 16 byte: `HMAC-SHA256(chiave_di_verso, datagramma)[:16]`. Due chiavi derivate dal
-  segreto, una per verso (telefono→PC, PC→telefono), cosi' un pacchetto non si puo' rimandare al mittente.
-- Contro i pacchetti registrati e rimandati: il PC sceglie un numero a caso a ogni Start e lo manda (firmato) al
-  telefono; la chiave di verso di quella sessione lo include. I pacchetti di una sessione vecchia non tornano. Dentro
-  la sessione valgono le regole di oggi: `seq` e `t_sensor` che vanno avanti.
-- Versione 3 del protocollo: posa 62 → 78 byte. Col segreto impostato il PC accetta solo la 3 firmata; senza
-  segreto resta la 2 di oggi (chiunque sulla LAN, come scritto nei limiti).
-- Mezzi: `hmac` e `hashlib` in Python (ci sono nel Python di Maya), CryptoKit su iOS. Nessuna dipendenza nuova.
+Cosa ne segue:
 
-**Limite che resta.** Solo firma, niente cifratura: Python senza dipendenze non ha AES. Chi ascolta la rete vede
-il movimento della camera e le immagini del mirino; non puo' cambiarli ne' fingersi il telefono.
+- Il primo pacchetto si perde: il telefono non ha il numero di sessione, non manda pose, risaluta dopo un
+  secondo e lo riceve. Provato: `test_the_session_number_lost_once_arrives_with_the_next_ping`.
+- Il PC fa Stop e Start col telefono acceso: numero di sessione nuovo. Le pose con la chiave vecchia sono
+  rifiutate (`bad_signature`) finche' il saluto dopo, entro un secondo, porta il numero nuovo. Il telefono si
+  riprende da solo. Il telefono accetta un numero di sessione solo se e' firmato, per la sua corsa, e con
+  un'ora piu' nuova di quello che ha: uno vecchio rimandato non lo riporta indietro.
+- Pacchetto ripetuto: dentro una corsa il tempo del sensore delle pose va solo avanti e il `seq` dei comandi
+  pure, con o senza silenzio. La regola della v2 «seq indietro dopo un silenzio = app ripartita» non si
+  applica piu' ai pacchetti firmati: l'app ripartita ha un numero di corsa nuovo, quindi una chiave nuova.
+  Contatore `replayed` (ci finiscono anche le pose arrivate in ritardo).
+- Pacchetto di un'altra sessione o di un'altra corsa, o col verso sbagliato: la chiave e' diversa, `bad_signature`.
+- App di prima (v2, non firmata) col segreto impostato: rifiutata e contata in `unsigned`, cosi' il pannello
+  puo' dire «app vecchia» invece di sembrare muta.
+- Indirizzo falsificato: non c'e' piu' un freno da esaurire, quindi chi falsifica l'indirizzo del telefono
+  non lo tiene fuori. Un saluto vecchio rimandato dall'indirizzo del telefono aggiunge una corsa (se ne
+  tengono 4 per indirizzo, e si butta prima quella che non ha mai portato una posa), non toglie la sua.
 
-**Alternativa scartata, se l'abbinamento non deve cambiare.** Tenere il codice a 6 cifre come chiave: ferma chi
-manda pacchetti a caso, non chi ascolta e fa il conto. Non va chiamata sicurezza.
+Limiti noti: due telefoni con lo stesso segreto non si distinguono (vale la regola di prima: uno solo muove la
+camera). Se l'orologio del PC torna indietro fra uno Start e l'altro, il telefono rifiuta il numero nuovo
+finche' l'app non riparte. Chi ha il segreto puo' tutto: un pulsante per farne uno nuovo e' da scrivere.
 
-**Se il numero della sessione si perde.** Viaggia su UDP, quindi non si manda una volta sola: il PC lo ripete in
-ogni messaggio di stats (2 al secondo), firmato con la chiave fissa. Finche' il telefono non ne ha uno manda solo
-un saluto firmato una volta al secondo e nessuna posa; il PC scarta le pose firmate con un numero che non e' il
-suo. Se il PC riparte e il numero cambia, il telefono lo vede alla stats dopo e passa a quello nuovo: al massimo
-mezzo secondo di pose scartate, contate.
-
-Non misurato: il costo della firma per posa nel tick di Maya e sul telefono.
+Vettore noto (segreto `000102...0f`, verso telefono → PC, sessione `0102030405060708`, corsa `0xCAFEF00D`):
+chiave `6bc7d2672678aafd4060adc8f3a4d8fb9fc2966340868043277e9ef2ce602dfc`; CALIBRATE con seq 3 firmato:
+`4d47433203000200030000000000000000000000010000000000000000001e3a9190cd011dfdd5470f5dc62b28ce`.
+HMAC-SHA256 e' controllato contro i casi 1 e 2 della RFC 4231.
 
 ## Perche' non JSON, non OSC
 

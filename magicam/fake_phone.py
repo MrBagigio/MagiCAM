@@ -22,7 +22,7 @@ import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 
-from magicam import protocol, viewfinder
+from magicam import protocol, signing, viewfinder
 from magicam.math3d import Transform, quat_from_axis_angle, quat_mul
 from magicam.protocol import (
     Command,
@@ -186,7 +186,14 @@ class FakePhone:
         reorder: float = 0.0,
         wifi: WifiProfile | None = None,
         clock: Callable[[], float] = time.perf_counter,
+        secret: bytes | None = None,
     ) -> None:
+        self.secret = secret  # con un segreto il telefono parla v3 firmato, come l'app dopo il QR
+        self.run_id = 0  # numero di questa corsa dell'app: nuovo a ogni avvio
+        self.nonce = b""  # numero di sessione del PC; vuoto finche' non arriva
+        self.waiting = 0  # pose non mandate perche' il numero di sessione non c'era ancora
+        self.drop_next_session = False  # per le prove: la prossima risposta del PC si perde
+        self._key_out = self._key_in = b""
         self.dest, self.profile, self.token = dest, profile, token
         self.trajectory = trajectory or hand(seed)
         self.wants_viewfinder = wants_viewfinder
@@ -230,7 +237,45 @@ class FakePhone:
         self._seq = self._since_ping = 0
         self.log = []
         self._assembler = FrameAssembler()
+        if self.secret is not None:
+            self.run_id = int.from_bytes(signing.new_secret()[:4], "little")
+            self.nonce = b""
         self.send(Command.PING)
+        deadline = time.perf_counter() + 0.3
+        while self.secret is not None and not self.session_ready and time.perf_counter() < deadline:
+            self.poll()  # la risposta col numero di sessione; se non arriva, la chiede il PING dopo
+            time.sleep(0.002)
+
+    @property
+    def session_ready(self) -> bool:
+        return self.secret is None or bool(self.nonce)
+
+    def offer_session(self, data: bytes) -> bool:
+        """Un messaggio di sessione dal PC. Si prende solo se firmato, per QUESTA corsa, e piu' nuovo di quello
+        che si ha: uno vecchio rimandato non riporta il telefono indietro."""
+        if self.secret is None:
+            return False
+        got = signing.unpack_session(self.secret, data)
+        if got is None or got[1] != self.run_id:
+            return False
+        nonce = got[0]
+        if self.nonce and signing.nonce_time(nonce) <= signing.nonce_time(self.nonce):
+            return False
+        self.nonce = nonce
+        self._key_out = signing.session_key(self.secret, signing.PHONE_TO_PC, nonce, self.run_id)
+        self._key_in = signing.session_key(self.secret, signing.PC_TO_PHONE, nonce, self.run_id)
+        return True
+
+    def _open(self, data: bytes) -> bytes | None:
+        """Cio' che l'app accetta dal PC: senza segreto tutto, col segreto solo il firmato di questa sessione."""
+        if self.secret is None:
+            return data
+        if not self.nonce:
+            return None
+        return signing.open_sealed(self._key_in, data)
+
+    def accepts(self, data: bytes) -> bool:
+        return self._open(data) is not None
 
     def close(self) -> None:
         if self._sock is not None:
@@ -255,11 +300,27 @@ class FakePhone:
 
     def send(self, cmd: Command, value: float = 0.0) -> bool:
         self._cmd_seq += 1
-        msg = CommandMessage(self._cmd_seq, self.t0, cmd, self.token, value)
-        return self._send(protocol.pack_command(msg))
+        if self.secret is None:
+            msg = CommandMessage(self._cmd_seq, self.t0, cmd, self.token, value)
+            return self._send(protocol.pack_command(msg))
+        if cmd is Command.PING:  # il saluto: chiave fissa, e il numero di corsa al posto del codice
+            hello = CommandMessage(self._cmd_seq, self.t0, cmd, self.run_id, value)
+            key = signing.static_key(self.secret, signing.PHONE_TO_PC)
+            return self._send(signing.seal(key, protocol.pack_command(hello)))
+        if not self.nonce:
+            return False
+        msg = CommandMessage(self._cmd_seq, self.t0, cmd, 0, value)
+        return self._send(signing.seal(self._key_out, protocol.pack_command(msg)))
 
     def step(self, t: float) -> bool:
         """Una posa al tempo `t` (secondi dall'avvio di questa corsa). Ogni secondo: PING e richiesta del mirino."""
+        if not self.session_ready:  # senza numero di sessione non c'e' chiave: si aspetta, e si risaluta
+            self.waiting += 1
+            self._since_ping += 1
+            if self._since_ping >= round(self.profile.rate_hz):
+                self._since_ping = 0
+                self.send(Command.PING)
+            return False
         cam = self.trajectory(t)
         state = TrackingState.NORMAL if self.tracking_ok else TrackingState.LIMITED
         reason = TrackingReason.NONE if self.tracking_ok else TrackingReason.EXCESSIVE_MOTION
@@ -268,6 +329,8 @@ class FakePhone:
         self._seq += 1
         lost = self.loss > 0.0 and self._rng.random() < self.loss
         data = protocol.pack_pose(msg)
+        if self.secret is not None:
+            data = signing.seal(self._key_out, data)
         if self.wifi is not None:
             sent = self._through_wifi(t, msg.seq, data)
         elif lost:
@@ -339,6 +402,17 @@ class FakePhone:
             if not self.network_up:
                 continue
             now = self.clock()
+            if self.secret is not None and len(data) == signing.SESSION_SIZE:
+                if self.drop_next_session:
+                    self.drop_next_session = False
+                else:
+                    self.offer_session(data)
+                continue
+            opened = self._open(data)
+            if opened is None:
+                self.unreadable += 1
+                continue
+            data = opened
             try:
                 msg = protocol.unpack(data)
             except ProtocolError:

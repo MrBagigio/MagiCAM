@@ -100,6 +100,23 @@ Poses carry no code. The PC shows a 6-digit code; the phone sends it in every co
 - After 5 wrong codes in a row from one IP, that IP gets one attempt every 2 seconds.
 - `scale_set` outside 0.01–100 is refused and counted; nothing stops.
 
+## Message signing (v3): written in the receiver, NOT yet switched on in the product (2026-12-31)
+
+The library (`magicam/signing.py`), the receiver and the simulated phone speak it and are tested. Still
+missing: the panel button, the QR code, where the PC keeps the secret, the iOS app. Until something calls
+`Receiver.set_secret`, everything behaves as in v2. The full text, with the known vector, is in `PROTOCOL.md`.
+
+- Authenticity only, no encryption. HMAC-SHA256 from the system libraries, nothing home-made.
+- Secret: 16 random bytes chosen by the PC; the phone gets it once (QR, or 26 characters typed by hand).
+- A signed datagram is the v2 one with `version` 3 and 16 more bytes: `HMAC-SHA256(key, all bytes before)[:16]`.
+- Keys: a fixed one per direction, `H("magicam v3 phone->pc")` and `H("magicam v3 pc->phone")`, and a session
+  one, `H(direction || session number[8] || run number[4, little endian])`.
+- Hello (phone to PC): a PING signed with the fixed key, the app's run number in `token`. Sent on connect and
+  every second. Session message (PC to phone), type 5, 48 bytes: session number, run number, fixed-key
+  signature; sent in reply to every hello. Everything else uses the session key.
+- A repeated packet, one from another session or run, one signed for the other direction, and an unsigned v2
+  packet are all refused and counted (`replayed`, `bad_signature`, `unsigned`).
+
 ## Known limits
 
 - Nothing is encrypted or authenticated beyond the 6-digit code.

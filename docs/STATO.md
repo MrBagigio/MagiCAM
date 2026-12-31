@@ -83,6 +83,11 @@ NON misurato, e va scritto cosi' ovunque:
     mirino. Scritti e provati sul PC e nella CI; in Maya e su iPhone non misurati. Aperti: il pannello non mostra
     l'obiettivo scelto, la lista delle take non ha una finestra, il ciak non si comanda dal telefono.
 
+15. Firma dei messaggi (v3), utente: «Sì, col QR» (31/12). Scritti e provati libreria, ricevitore e telefono
+    finto; NON accesa nel prodotto. Mancano, in quest'ordine: segreto sul PC e pulsante «nuovo», QR in Maya con
+    lettore indipendente nella CI, app iOS (portachiavi, camera, 26 caratteri, vettori in Swift), avviso «app
+    vecchia» nel pannello. Il formato sta in `docs/PROTOCOL.md`.
+
 ## Limiti da rispettare
 
 - Un difetto si dimostra con un test rosso prima di curarlo; un controllo deve saper fallire (contrasto).
