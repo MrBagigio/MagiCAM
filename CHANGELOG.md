@@ -3,6 +3,29 @@
 Una voce per commit che cambia comportamento, in testa: cosa, perche', cosa e' stato misurato, cosa resta aperto.
 «Misurato» vuol dire eseguito, con il numero in `docs/MISURE.md`; altrimenti la voce dice «scritto, non misurato».
 
+### v2 — Mirino: la camera di Maya sullo schermo del telefono — 2026-12-31
+
+**Cosa.** Messaggio nuovo tipo 4 (`frame`): il JPEG di cio' che la camera vede, a pezzi da 1200 byte. Il telefono
+lo chiede col comando 9 (`viewfinder`) ogni secondo; Maya lo manda solo al telefono attivo, abbinato, che l'ha
+chiesto. Nel pannello «Viewfinder on the phone», spento di default. Sul telefono l'immagine sta sotto lo stato e il
+Rec, che restano visibili; se e' ferma da piu' di 1 s lo dice, dopo 5 s sparisce. File: `magicam/viewfinder.py`,
+`protocol.py`, `receiver.py`, `maya_bridge.capture_camera_view`, `FrameAssembler.swift`, `docs/PROTOCOL.md` §4.
+
+**Misurato** (fuori da Maya, `tests/test_viewfinder.py`, 18 test, rossi prima del codice): vettore di byte uguale
+in Python e Swift; pezzi malformati rifiutati; immagine tagliata e ricomposta; niente immagine a chi non l'ha
+chiesta, a chi ha il codice sbagliato, a chi ha solo mandato un comando, a richiesta scaduta o dopo un codice
+nuovo; niente cattura a mirino spento o senza richiesta; ritmo limitato (cattura da 50 ms: una ogni 200 ms);
+cattura rotta tre volte spegne il mirino e il ponte continua. Due mutanti del destinatario: il primo faceva
+fallire 2 test, il secondo («anche a chi ha mandato l'ultimo comando») passava: aggiunto il test che lo ferma.
+pytest 351 verdi, ruff e mypy puliti. Swift (decodifica, ricomposizione, freschezza): solo sulla CI.
+
+**Non misurato.** La cattura in Maya (`M3dView.readColorBuffer`, `MImage.writeToFile`): scritta sulla
+documentazione, mai eseguita; non si sa quanto costa ne' se l'immagine esce dritta. L'immagine su un iPhone vero.
+Il peso sulla rete Wi-Fi insieme alle pose. La casella nel pannello dentro Maya.
+
+**Aperto.** L'immagine viaggia in chiaro. Un PC di prima conta il comando 9 fra i rifiutati, una volta al secondo.
+Qualita' e misura del JPEG non si regolano dal pannello.
+
 ### v2 — iPhone: il collegamento si riapre da solo, il Calibrate rifiutato si vede — 2026-12-31
 
 **Cosa.** (1) Una connessione guasta si riapre da sola dopo 1 s verso lo stesso PC, e ricomincia col PING; dopo uno

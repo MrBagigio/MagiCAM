@@ -19,11 +19,15 @@ _HEADER = struct.Struct("<4sHHId")  # magic, version, type, seq, t_sensor
 _POSE = struct.Struct("<BB3f4ffHHf")  # state, reason, pos, quat, focal_px, w, h, exposure
 _COMMAND = struct.Struct("<HIf")  # cmd, token, value
 _STATS = struct.Struct("<IIfB")  # received, lost, latency_ms, flags
+_FRAME = struct.Struct("<IHHIHH")  # frame_id, chunk_index, chunk_count, total_len, width, height
 
 HEADER_SIZE = _HEADER.size  # 20
 POSE_SIZE = HEADER_SIZE + _POSE.size  # 62
 COMMAND_SIZE = HEADER_SIZE + _COMMAND.size  # 30
 STATS_SIZE = HEADER_SIZE + _STATS.size  # 33
+FRAME_HEADER_SIZE = HEADER_SIZE + _FRAME.size  # 36
+FRAME_CHUNK_SIZE = 1200  # byte d'immagine per datagramma: 1236 in tutto, sotto la MTU di una rete normale
+FRAME_MAX_CHUNKS = 128  # 153600 byte: un'immagine piu' grande non e' un mirino
 
 QUAT_NORM_TOLERANCE = 0.01
 
@@ -36,6 +40,7 @@ class MessageType(IntEnum):
     POSE = 1
     COMMAND = 2
     STATS = 3
+    FRAME = 4  # un pezzo dell'immagine del mirino, dal PC al telefono
 
 
 class TrackingState(IntEnum):
@@ -61,6 +66,7 @@ class Command(IntEnum):
     REC_STOP = 6
     SCALE_SET = 7
     PING = 8
+    VIEWFINDER = 9  # value 1: mandami l'immagine della camera; 0: smetti. Va rinnovato.
 
 
 class StatsFlag(IntEnum):
@@ -108,7 +114,22 @@ class StatsMessage:
     flags: int = 0
 
 
-Message = PoseMessage | CommandMessage | StatsMessage
+@dataclass(frozen=True, slots=True)
+class FrameChunk:
+    """Un pezzo di un'immagine JPEG. I pezzi sono tutti da FRAME_CHUNK_SIZE byte, l'ultimo piu' corto."""
+
+    seq: int
+    t_sensor: float
+    frame_id: int
+    index: int
+    count: int
+    total_len: int
+    width: int
+    height: int
+    payload: bytes
+
+
+Message = PoseMessage | CommandMessage | StatsMessage | FrameChunk
 
 
 def _header(msg_type: MessageType, seq: int, t_sensor: float) -> bytes:
@@ -136,7 +157,14 @@ def pack_stats(m: StatsMessage) -> bytes:
     return _header(MessageType.STATS, m.seq, m.t_sensor) + _STATS.pack(m.received, m.lost, m.latency_ms, m.flags & 0xFF)
 
 
+def pack_frame_chunk(m: FrameChunk) -> bytes:
+    head = _header(MessageType.FRAME, m.seq, m.t_sensor)
+    return head + _FRAME.pack(m.frame_id, m.index, m.count, m.total_len, m.width, m.height) + m.payload
+
+
 def pack(m: Message) -> bytes:
+    if isinstance(m, FrameChunk):
+        return pack_frame_chunk(m)
     if isinstance(m, PoseMessage):
         return pack_pose(m)
     if isinstance(m, CommandMessage):
@@ -195,5 +223,19 @@ def unpack(data: bytes) -> Message:
         received, lost, latency_ms, flags = _STATS.unpack_from(data, HEADER_SIZE)
         _finite("latency_ms", latency_ms)
         return StatsMessage(seq, t_sensor, received, lost, latency_ms, flags)
+
+    if mtype == MessageType.FRAME:
+        if len(data) <= FRAME_HEADER_SIZE:
+            raise ProtocolError(f"frame: {len(data)} bytes, more than {FRAME_HEADER_SIZE} needed")
+        frame_id, index, count, total_len, width, height = _FRAME.unpack_from(data, HEADER_SIZE)
+        payload = data[FRAME_HEADER_SIZE:]
+        if not 1 <= count <= FRAME_MAX_CHUNKS or index >= count:
+            raise ProtocolError(f"frame: chunk {index} of {count}")
+        if count != (total_len + FRAME_CHUNK_SIZE - 1) // FRAME_CHUNK_SIZE:
+            raise ProtocolError(f"frame: {total_len} bytes do not make {count} chunks")
+        expected = FRAME_CHUNK_SIZE if index < count - 1 else total_len - (count - 1) * FRAME_CHUNK_SIZE
+        if len(payload) != expected:
+            raise ProtocolError(f"frame: chunk {index} has {len(payload)} bytes, expected {expected}")
+        return FrameChunk(seq, t_sensor, frame_id, index, count, total_len, width, height, payload)
 
     raise ProtocolError(f"type: {mtype}")

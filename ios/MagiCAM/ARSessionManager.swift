@@ -27,6 +27,11 @@ final class ARSessionManager: NSObject, ObservableObject, ARSessionDelegate {
     @Published var stats: StatsMessage?
     @Published var statsAge: TimeInterval = .infinity
     @Published var notice: String?
+    /// Mirino: l'ultima immagine intera della camera di Maya, e da quanto e' arrivata.
+    @Published var viewfinder: UIImage?
+    @Published var viewfinderAge: TimeInterval = .infinity
+    /// Chiede l'immagine al PC, una volta al secondo col PING. Un PC di prima non conosce la richiesta e la scarta.
+    var wantsViewfinder = true
     /// Il formato video scelto (fps e risoluzione) e quelli che il telefono offre: a video, per sapere a quanti Hz
     /// arrivano le pose senza misurarlo ogni volta dal PC.
     @Published var videoFormat: String = "—"
@@ -40,6 +45,8 @@ final class ARSessionManager: NSObject, ObservableObject, ARSessionDelegate {
     private var poseSeq: UInt32 = 0
     private var commandSeq: UInt32 = 0
     private var lastStatsUptime: TimeInterval = 0
+    private var lastFrameUptime: TimeInterval = 0
+    private var assembler = FrameAssembler() // usato solo dalla coda del collegamento
     private var wasRelocalizing = false
     private var uiFrameCounter = 0
     private var framesSinceLastPing = 0
@@ -116,6 +123,9 @@ final class ARSessionManager: NSObject, ObservableObject, ARSessionDelegate {
         session.pause()
         link.disconnect()
         isRunning = false
+        // a sessione ferma l'eta' non si aggiorna piu': un'immagine rimasta li' sembrerebbe viva
+        viewfinder = nil
+        viewfinderAge = .infinity
     }
 
     // MARK: - comandi
@@ -165,15 +175,18 @@ final class ARSessionManager: NSObject, ObservableObject, ARSessionDelegate {
         if framesSinceLastPing >= framesPerPing {
             framesSinceLastPing = 0
             send(.ping)
+            send(.viewfinder, value: wantsViewfinder ? 1 : 0)
         }
 
         uiFrameCounter += 1
         if uiFrameCounter % 15 == 0 { // 4 Hz di aggiornamento della UI: non il flusso dei pacchetti
             let sent = poseSeq
             let age = ProcessInfo.processInfo.systemUptime - lastStatsUptime
+            let frameAge = ProcessInfo.processInfo.systemUptime - lastFrameUptime
             DispatchQueue.main.async {
                 self.framesSent = sent
                 self.statsAge = age
+                self.viewfinderAge = frameAge
             }
         }
     }
@@ -219,11 +232,22 @@ final class ARSessionManager: NSObject, ObservableObject, ARSessionDelegate {
     // MARK: - dal PC
 
     private func handleIncoming(_ data: Data) {
-        guard let s = try? PoseEncoder.decodeStats(data) else { return }
-        lastStatsUptime = ProcessInfo.processInfo.systemUptime
+        if let s = try? PoseEncoder.decodeStats(data) {
+            lastStatsUptime = ProcessInfo.processInfo.systemUptime
+            DispatchQueue.main.async {
+                self.stats = s
+                self.statsAge = 0
+            }
+            return
+        }
+        // mirino: un pezzo d'immagine. Si mostra solo l'immagine intera, e solo se e' un JPEG leggibile.
+        guard let chunk = try? PoseEncoder.decodeFrameChunk(data) else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        guard let frame = assembler.add(chunk, now: now), let image = UIImage(data: frame.jpeg) else { return }
+        lastFrameUptime = now
         DispatchQueue.main.async {
-            self.stats = s
-            self.statsAge = 0
+            self.viewfinder = image
+            self.viewfinderAge = 0
         }
     }
 

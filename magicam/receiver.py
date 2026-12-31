@@ -20,7 +20,7 @@ import socket
 import threading
 import time
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 
 from magicam import protocol
@@ -38,6 +38,7 @@ RECENT_MAXLEN = 1024  # pose accettate in attesa del tick (~17 s a 60 Hz): la ta
 GUESS_BURST = 5  # codici sbagliati che un indirizzo puo' mandare di fila prima del freno
 GUESS_REFILL_S = 2.0  # poi un tentativo ogni cosi' tanto (1 milione di codici: ~23 giorni per provarli tutti)
 GUESS_TABLE_MAX = 256  # indirizzi ricordati dal freno
+VIEWFINDER_TTL_S = 3.0  # la richiesta del mirino vale per cosi' tanto: il telefono la rinnova ogni secondo
 STREAM_RESET_S = 3.0  # un seq «vecchio» dopo cosi' tanto silenzio e' un flusso nuovo (telefono riavviato)
 
 
@@ -107,6 +108,7 @@ class Receiver:
         self._last_sender: tuple[str, int] | None = None
         self._paired: dict[tuple[str, int], float] = {}  # mittente -> perf_counter dell'ultimo token giusto
         self._active: tuple[str, int] | None = None  # l'UNICO mittente le cui pose muovono la camera
+        self._viewfinder: dict[tuple[str, int], float] = {}  # chi ha chiesto il mirino -> quando
         self._guesses: dict[str, tuple[float, float]] = {}  # IP -> (tentativi rimasti, perf_counter dell'ultimo conto)
         self._sock: socket.socket | None = None
         self._thread: threading.Thread | None = None
@@ -154,6 +156,7 @@ class Receiver:
         with self._lock:
             if token != self._expected_token:
                 self._paired.clear()
+                self._viewfinder.clear()
             self._expected_token = token
 
     @property
@@ -195,6 +198,40 @@ class Receiver:
     def active_sender(self) -> tuple[str, int] | None:
         with self._lock:
             return self._active
+
+    def viewfinder_target(self, now: float | None = None) -> tuple[str, int] | None:
+        """A chi mandare l'immagine del mirino: al telefono che muove la camera, se l'ha chiesta da poco.
+
+        Mai a chi ha solo mandato un comando: senza codice chiunque sulla LAN puo' mandarne uno, e riceverebbe
+        la scena. Un'app che non conosce il mirino non lo chiede e non riceve datagrammi che non capisce."""
+        if now is None:
+            now = time.perf_counter()
+        with self._lock:
+            dest = self._active
+            if dest is None:
+                return None
+            asked = self._viewfinder.get(dest)
+            if asked is None or now - asked > VIEWFINDER_TTL_S:
+                return None
+            if self._expected_token is not None:
+                paired = self._paired.get(dest)
+                if paired is None or now - paired > PAIR_TTL_S:
+                    return None
+            return dest
+
+    def send_frame(self, datagrams: Sequence[bytes], dest: tuple[str, int]) -> bool:
+        """I pezzi di un'immagine a `dest`. False se la rete non li prende: il mirino e' un di piu'."""
+        with self._lock:
+            sock = self._sock
+        if sock is None:
+            return False
+        try:
+            for data in datagrams:
+                sock.sendto(data, dest)
+        except OSError as e:
+            log.debug("frame not sent to %s: %s", dest, e)
+            return False
+        return True
 
     def send_to_sender(self, data: bytes) -> bool:
         """Manda un datagramma al telefono attivo, o a chi ha mandato l'ultimo comando se nessuno trasmette."""
@@ -292,6 +329,15 @@ class Receiver:
             self.stats.commands += 1
             with self._lock:
                 self._last_sender = addr
+                if msg.cmd is Command.VIEWFINDER:  # una richiesta al ricevitore, non un comando per il ponte
+                    if msg.value > 0:
+                        if len(self._viewfinder) >= 16:  # senza codice chiunque puo' chiedere: la tabella non cresce
+                            self._viewfinder.clear()
+                        self._viewfinder[addr] = now
+                    else:
+                        self._viewfinder.pop(addr, None)
+            if msg.cmd is Command.VIEWFINDER:
+                return
             if self.on_command is not None:
                 self.on_command(msg, addr)
         # StatsMessage in ingresso: non previsto dal telefono, ignorato ma non contato come errore

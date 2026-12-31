@@ -11,12 +11,17 @@ public enum MagiCAMProtocol {
     public static let poseSize = 62
     public static let commandSize = 30
     public static let statsSize = 33
+    /// Mirino: intestazione di un pezzo d'immagine, byte d'immagine per pezzo, pezzi al massimo.
+    public static let frameHeaderSize = 36
+    public static let frameChunkSize = 1200
+    public static let frameMaxChunks = 128
 }
 
 public enum MessageType: UInt16 {
     case pose = 1
     case command = 2
     case stats = 3
+    case frame = 4
 }
 
 public enum TrackingStateCode: UInt8 {
@@ -42,6 +47,7 @@ public enum CommandCode: UInt16 {
     case recStop = 6
     case scaleSet = 7
     case ping = 8
+    case viewfinder = 9
 }
 
 public struct StatsFlags: OptionSet, Equatable {
@@ -127,7 +133,36 @@ public struct StatsMessage: Equatable {
     }
 }
 
+/// Un pezzo dell'immagine del mirino (JPEG), dal PC al telefono. Pezzi tutti pieni, l'ultimo piu' corto.
+public struct FrameChunk: Equatable {
+    public var seq: UInt32
+    public var tSensor: Double
+    public var frameId: UInt32
+    public var index: UInt16
+    public var count: UInt16
+    public var totalLength: UInt32
+    public var width: UInt16
+    public var height: UInt16
+    public var payload: Data
+
+    public init(
+        seq: UInt32, tSensor: Double, frameId: UInt32, index: UInt16, count: UInt16,
+        totalLength: UInt32, width: UInt16, height: UInt16, payload: Data
+    ) {
+        self.seq = seq
+        self.tSensor = tSensor
+        self.frameId = frameId
+        self.index = index
+        self.count = count
+        self.totalLength = totalLength
+        self.width = width
+        self.height = height
+        self.payload = payload
+    }
+}
+
 public enum ProtocolError: Error, Equatable {
+    case badFrame
     case badLength(expected: Int, got: Int)
     case badMagic
     case badVersion(UInt16)

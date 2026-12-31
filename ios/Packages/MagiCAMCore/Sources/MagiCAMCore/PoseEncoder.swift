@@ -46,6 +46,45 @@ public enum PoseEncoder {
 
     // MARK: - decode (solo cio' che il telefono riceve: stats)
 
+    public static func encode(_ c: FrameChunk) -> Data {
+        var w = ByteWriter(capacity: MagiCAMProtocol.frameHeaderSize)
+        w.header(type: .frame, seq: c.seq, tSensor: c.tSensor)
+        w.u32(c.frameId)
+        w.u16(c.index)
+        w.u16(c.count)
+        w.u32(c.totalLength)
+        w.u16(c.width)
+        w.u16(c.height)
+        return w.data + c.payload
+    }
+
+    /// Un pezzo d'immagine. Rifiuta cio' che rifiuta `magicam.protocol.unpack`: conto e lunghezze coerenti.
+    public static func decodeFrameChunk(_ data: Data) throws -> FrameChunk {
+        let head = MagiCAMProtocol.frameHeaderSize
+        guard data.count > head else { throw ProtocolError.badLength(expected: head + 1, got: data.count) }
+        var r = ByteReader(data)
+        let (type, seq, tSensor) = try r.header()
+        guard type == .frame else { throw ProtocolError.badType(type.rawValue) }
+        let frameId = r.u32()
+        let index = r.u16()
+        let count = r.u16()
+        let total = r.u32()
+        let width = r.u16()
+        let height = r.u16()
+        let payload = r.rest()
+        let size = MagiCAMProtocol.frameChunkSize
+        let chunks = Int(count)
+        guard chunks >= 1, chunks <= MagiCAMProtocol.frameMaxChunks, Int(index) < chunks,
+              chunks == (Int(total) + size - 1) / size
+        else { throw ProtocolError.badFrame }
+        let expected = Int(index) < chunks - 1 ? size : Int(total) - (chunks - 1) * size
+        guard payload.count == expected else { throw ProtocolError.badFrame }
+        return FrameChunk(
+            seq: seq, tSensor: tSensor, frameId: frameId, index: index, count: count,
+            totalLength: total, width: width, height: height, payload: payload
+        )
+    }
+
     public static func decodeStats(_ data: Data) throws -> StatsMessage {
         guard data.count == MagiCAMProtocol.statsSize else {
             throw ProtocolError.badLength(expected: MagiCAMProtocol.statsSize, got: data.count)
@@ -127,6 +166,11 @@ struct ByteReader {
         let seq = u32()
         let t = f64()
         return (type, seq, t)
+    }
+
+    /// I byte che restano, dopo i campi letti.
+    func rest() -> Data {
+        Data(bytes[offset...])
     }
 
     mutating func u8() -> UInt8 {

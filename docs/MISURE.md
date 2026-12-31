@@ -35,3 +35,12 @@ Da fare: R1-R3 col telefono vero (una take sopra un'animazione che scorre), prov
 F2.6 resto (latenza telefono→viewport con un riferimento comune, rumore vero di ARKit da fermo per min_cutoff,
 formato video a 60 fps, PING prima delle pose), F4.5 VALIDO (10 min con la macchina libera: oggi ogni giro aveva un
 mayapy di un'altra chat accanto), F3.4 (take dal vivo col telefono).
+
+## Mirino (2026-12-31)
+
+Niente misurato in Maya ne' sul telefono. Fuori da Maya: `tests/test_viewfinder.py` (18 test) e, sulla CI,
+`ViewfinderTests.swift`. Da misurare alla prima prova, e da scrivere qui:
+- l'immagine arriva sul telefono, dritta e coi colori giusti;
+- millisecondi per cattura (`bridge.viewfinder.last_cost_ms`) e immagini al secondo, con la scena di lavoro;
+- pose perse e fps della camera con il mirino acceso e spento (il contrasto);
+- staccando il Wi-Fi del PC: «VIEWFINDER FROZEN» entro 1 s, immagine tolta entro 5 s.

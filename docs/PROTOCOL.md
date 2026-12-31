@@ -11,7 +11,7 @@ cambia i vettori in TUTTI E DUE i test, nello stesso commit.
 |---|---|---|---|
 | 0 | magic | 4 byte | `b"MGC2"` |
 | 4 | version | u16 | 2 |
-| 6 | type | u16 | 1 pose · 2 command · 3 stats |
+| 6 | type | u16 | 1 pose · 2 command · 3 stats · 4 frame |
 | 8 | seq | u32 | progressivo per tipo e per mittente; riparte da 0 a ogni avvio |
 | 12 | t_sensor | f64 | secondi, orologio monotono del mittente (`ARFrame.timestamp` per le pose) |
 
@@ -58,7 +58,7 @@ contano (`unpaired`), un comando col token sbagliato si conta in `rejected`. Con
 
 | offset | campo | tipo | note |
 |---|---|---|---|
-| 20 | cmd | u16 | 1 calibrate · 2 recenter · 3 freeze · 4 unfreeze · 5 rec_start · 6 rec_stop · 7 scale_set · 8 ping |
+| 20 | cmd | u16 | 1 calibrate · 2 recenter · 3 freeze · 4 unfreeze · 5 rec_start · 6 rec_stop · 7 scale_set · 8 ping · 9 viewfinder |
 | 22 | token | u32 | pairing (F4.1); 0 = nessuno |
 | 26 | value | f32 | argomento (per `scale_set` la scala) |
 
@@ -81,6 +81,35 @@ nessuna posa. Un'app che non lo conosce lo ignora, perche' i flag sono un insiem
 non cambia. Il PC lo manda gia'; l'app lo decodifica ma NON lo mostra ancora (da fare con la CI iOS).
 
 Il telefono mostra SOLO questi numeri: niente contatori locali che somigliano a statistiche.
+
+## 4 — frame (PC → telefono), intestazione 36 byte piu' i byte dell'immagine
+
+Il mirino: cio' che la camera di Maya vede, come JPEG tagliato a pezzi, un pezzo per datagramma (dal 2026-12-31).
+
+| offset | campo | tipo | note |
+|---|---|---|---|
+| 20 | frame_id | u32 | numero dell'immagine, cresce di 1; riparte quando Maya riparte |
+| 24 | chunk_index | u16 | da 0 |
+| 26 | chunk_count | u16 | da 1 a 128 |
+| 28 | total_len | u32 | byte del JPEG intero |
+| 32 | width | u16 | pixel |
+| 34 | height | u16 | |
+| 36 | payload | byte | 1200 byte per pezzo, l'ultimo piu' corto: `total_len - (chunk_count - 1) * 1200` |
+
+Si rifiuta un pezzo col conto o le lunghezze che non tornano. Datagramma al massimo di 1236 byte.
+
+- *Solo a chi la chiede.* Il telefono manda `viewfinder` (comando 9, `value` 1) ogni secondo; la richiesta vale
+  3 s (`VIEWFINDER_TTL_S`), `value` 0 la spegne, un codice nuovo la cancella. Un'app di prima non la chiede e non
+  riceve niente; un PC di prima scarta il comando 9 come sconosciuto (lo conta in `rejected`).
+- *Solo al telefono attivo e abbinato.* Mai a chi ha soltanto mandato un comando: senza codice chiunque sulla
+  LAN puo' mandarne uno. Il JPEG viaggia in chiaro, come tutto il resto.
+- *Costo per Maya.* Spento finche' non lo si accende dal pannello; niente cattura se nessuno la chiede; al
+  massimo 10 immagini al secondo e un quarto del main thread (una cattura lenta si dirada); larga 480 pixel.
+- *Sul telefono.* Si mostra solo un'immagine intera. Un pezzo di un'immagine piu' vecchia si scarta; dopo 1 s di
+  silenzio i numeri possono ripartire. Oltre 1 s senza immagini nuove lo schermo dice che e' ferma, oltre 5 s la
+  toglie.
+
+Provato in `tests/test_viewfinder.py` e `ViewfinderTests.swift`. NON provato in Maya ne' su un iPhone.
 
 ## Perche' non JSON, non OSC
 

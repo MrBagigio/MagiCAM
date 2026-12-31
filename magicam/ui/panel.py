@@ -161,6 +161,7 @@ class MagiCamPanel(QtWidgets.QDialog):  # type: ignore[misc]
         self._build(camera, port)
         self._poll = QtCore.QTimer(self)
         self._poll.timeout.connect(self.refresh)
+        self._poll.timeout.connect(self._show_viewfinder_fault)
         self._poll.start(250)
         self.refresh()
 
@@ -294,6 +295,10 @@ class MagiCamPanel(QtWidgets.QDialog):  # type: ignore[misc]
         self.lens_combo.setCurrentIndex(self.lens_combo.findData(self.bridge.lens_source))
         self.lens_combo.currentIndexChanged.connect(self._set_lens_source)
         grid.addWidget(self.lens_combo, 3, 1, 1, 2)
+        self.viewfinder_chk = QtWidgets.QCheckBox(T.CHK_VIEWFINDER)
+        self.viewfinder_chk.setToolTip(T.TIP_VIEWFINDER)
+        self.viewfinder_chk.toggled.connect(self._set_viewfinder)
+        grid.addWidget(self.viewfinder_chk, 4, 0, 1, 3)
         lay.addWidget(box)
 
         # --- take ---
@@ -405,6 +410,20 @@ class MagiCamPanel(QtWidgets.QDialog):  # type: ignore[misc]
             bad_tracking = self.bridge.calibrate_refusal == "tracking"
             QtWidgets.QMessageBox.warning(self, T.WINDOW_TITLE, T.MSG_BAD_TRACKING if bad_tracking else T.MSG_NO_POSE)
         self.refresh()
+
+    def _set_viewfinder(self, on: bool) -> None:
+        self.bridge.viewfinder.fault = ""
+        self.bridge.viewfinder.enabled = bool(on)
+        self.viewfinder_chk.setToolTip(T.TIP_VIEWFINDER)
+
+    def _show_viewfinder_fault(self) -> None:
+        """Se il mirino si e' spento da solo il segno di spunta non deve restare: toglilo e di' perche'."""
+        vf = self.bridge.viewfinder
+        if self.viewfinder_chk.isChecked() and not vf.enabled:
+            self.viewfinder_chk.blockSignals(True)
+            self.viewfinder_chk.setChecked(False)
+            self.viewfinder_chk.blockSignals(False)
+            self.viewfinder_chk.setToolTip(vf.fault or T.TIP_VIEWFINDER)
 
     def _set_lens_source(self, _index: int) -> None:
         source = str(self.lens_combo.currentData())

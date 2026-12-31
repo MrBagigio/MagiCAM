@@ -12,6 +12,7 @@ struct ContentView: View {
     @AppStorage("magicam.port") private var port = 9000
     @AppStorage("magicam.token") private var tokenText = ""
     @AppStorage("magicam.scale") private var scale = 1.0
+    @AppStorage("magicam.viewfinder") private var viewfinderOn = true
     @StateObject private var browser = PCBrowser()
     // ultimo stato CHIESTO dal telefono: vale solo finche' il PC non risponde con i suoi flag
     @State private var frozenRequested = false
@@ -25,6 +26,8 @@ struct ContentView: View {
                 // R4: stato e Rec grandi in cima, leggibili col telefono in mano a braccio teso
                 liveBanner
                 bigRecButton
+                // mirino: sotto lo stato e il Rec, che restano sempre visibili
+                viewfinderView
                 Form {
                     connectionSection
                     cameraSection
@@ -35,7 +38,11 @@ struct ContentView: View {
             .navigationBarTitleDisplayMode(.inline)
         }
         .navigationViewStyle(.stack)
-        .onAppear { browser.start() }
+        .onAppear {
+            browser.start()
+            manager.wantsViewfinder = viewfinderOn
+        }
+        .onChange(of: viewfinderOn) { on in manager.wantsViewfinder = on }
         .onDisappear { browser.stop() }
     }
 
@@ -152,8 +159,31 @@ struct ContentView: View {
         }
     }
 
+    /// L'immagine della camera di Maya. Se e' ferma si vede che e' ferma; se e' troppo vecchia sparisce.
+    @ViewBuilder private var viewfinderView: some View {
+        let fresh = ViewfinderFreshness.of(age: manager.viewfinder == nil ? nil : manager.viewfinderAge)
+        if viewfinderOn, fresh != .none, let image = manager.viewfinder {
+            ZStack {
+                Image(uiImage: image)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .opacity(fresh == .live ? 1 : 0.35)
+                if fresh == .frozen {
+                    Text("VIEWFINDER FROZEN")
+                        .font(.headline)
+                        .foregroundColor(.orange)
+                        .padding(6)
+                        .background(Color.black.opacity(0.7))
+                }
+            }
+            .frame(maxHeight: 240)
+            .accessibilityLabel(fresh == .live ? "Maya camera view" : "Maya camera view, frozen")
+        }
+    }
+
     private var cameraSection: some View {
         Section("Camera") {
+            Toggle("Viewfinder (Maya camera view)", isOn: $viewfinderOn)
             HStack {
                 Button("Calibrate") { command(.calibrate) }
                 Spacer()

@@ -50,6 +50,11 @@ TIP_SCALE = "0.1 = miniature, 10 = crane; changes without a jump"
 CHK_FILTER = "Jitter filter"
 CHK_LOCK_HEIGHT = "Lock height"
 CHK_LOCK_DOLLY = "Lock dolly"
+CHK_VIEWFINDER = "Viewfinder on the phone"
+TIP_VIEWFINDER = (
+    "Sends what this camera sees to the iPhone, a few times a second. "
+    "A viewport must be looking through the camera. Not tested in Maya yet."
+)
 LABEL_LENS = "Lens"
 LENS_FROM_MAYA = "from Maya"
 LENS_FROM_PHONE = "from the phone"

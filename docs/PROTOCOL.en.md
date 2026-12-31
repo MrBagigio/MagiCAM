@@ -13,7 +13,7 @@ UDP, binary, little-endian. One datagram is one message. Protocol version: **2**
 |---|---|---|---|
 | 0 | magic | 4 bytes | `MGC2` |
 | 4 | version | u16 | 2 |
-| 6 | type | u16 | 1 pose · 2 command · 3 stats |
+| 6 | type | u16 | 1 pose · 2 command · 3 stats · 4 frame |
 | 8 | seq | u32 | counter per type and per sender; starts from 0 at every launch |
 | 12 | t_sensor | f64 | seconds on the sender's monotonic clock (`ARFrame.timestamp` for poses) |
 
@@ -36,7 +36,7 @@ Rejected and counted: wrong magic or version, wrong length, NaN or infinity, qua
 
 | offset | field | type | notes |
 |---|---|---|---|
-| 20 | cmd | u16 | 1 calibrate · 2 recenter · 3 freeze · 4 unfreeze · 5 rec_start · 6 rec_stop · 7 scale_set · 8 ping |
+| 20 | cmd | u16 | 1 calibrate · 2 recenter · 3 freeze · 4 unfreeze · 5 rec_start · 6 rec_stop · 7 scale_set · 8 ping · 9 viewfinder |
 | 22 | token | u32 | pairing code; 0 = none |
 | 26 | value | f32 | argument (the scale, for `scale_set`) |
 
@@ -55,6 +55,28 @@ even of seconds, reads as zero.
 
 Bit 4 stays up for 3 seconds after a *Calibrate* that did nothing (poor tracking, or no pose yet). An app that does
 not know the bit ignores it; the protocol version does not change.
+
+## 4 — frame (PC → phone), 36-byte header plus image bytes
+
+The viewfinder: what the Maya camera sees, as a JPEG cut in pieces, one piece per datagram.
+
+| offset | field | type | notes |
+|---|---|---|---|
+| 20 | frame_id | u32 | image number, grows by 1; starts again when Maya restarts |
+| 24 | chunk_index | u16 | from 0 |
+| 26 | chunk_count | u16 | 1 to 128 |
+| 28 | total_len | u32 | bytes of the whole JPEG |
+| 32 | width | u16 | pixels |
+| 34 | height | u16 | |
+| 36 | payload | bytes | 1200 per piece, the last one shorter |
+
+- Sent only to the phone that moves the camera, only while it is paired, and only if it asked: command 9
+  (`viewfinder`, value 1) once a second; the request lasts 3 seconds. An older app never asks and receives nothing;
+  an older PC drops command 9 as unknown.
+- Off until turned on in the Maya panel. At most 10 images a second and a quarter of Maya's main thread.
+- The phone shows only complete images, drops pieces of older ones, marks the picture as frozen after 1 second
+  without a new one and removes it after 5.
+- The image is not encrypted. Not run in Maya or on a real iPhone yet.
 
 ## Pairing and receiver rules
 

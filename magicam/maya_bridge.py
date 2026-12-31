@@ -15,7 +15,9 @@ from __future__ import annotations
 
 import logging
 import math
+import os
 import secrets
+import tempfile
 import time
 from collections import deque
 from collections.abc import Callable
@@ -42,6 +44,7 @@ from magicam.takes import (
     resample,
     stamp_timecode,
 )
+from magicam.viewfinder import Viewfinder
 
 log = logging.getLogger("magicam.maya_bridge")
 
@@ -82,6 +85,40 @@ def save_lens_source(source: str) -> None:
     if source not in (LENS_FROM_MAYA, LENS_FROM_PHONE):
         raise ValueError(f"lens source must be '{LENS_FROM_MAYA}' or '{LENS_FROM_PHONE}', got {source!r}")
     _cmds().optionVar(sv=(LENS_OPTION_VAR, source))
+
+
+def capture_camera_view(camera: str, max_width: int) -> tuple[bytes, int, int] | None:
+    """Il JPEG di cio' che un pannello visibile mostra guardando da `camera`, largo al massimo `max_width`.
+
+    None se nessun pannello visibile guarda da quella camera. NON PROVATO in Maya: scritto sulla documentazione
+    di M3dView.readColorBuffer e MImage (resize, writeToFile). Passa da un file temporaneo perche' MImage non
+    sa scrivere un JPEG in memoria."""
+    from maya.api import OpenMaya, OpenMayaUI
+
+    cmds = _cmds()
+    wanted = (cmds.ls(camera, long=True) or [camera])[0]
+    for panel in cmds.getPanel(visiblePanels=True) or []:
+        if cmds.getPanel(typeOf=panel) != "modelPanel":
+            continue
+        cam = cmds.modelPanel(panel, q=True, camera=True)
+        nodes = cmds.ls(cam, long=True) or []
+        if nodes and cmds.nodeType(nodes[0]) == "camera":
+            nodes = cmds.listRelatives(nodes[0], parent=True, fullPath=True) or []
+        if not nodes or nodes[0] != wanted:
+            continue
+        image = OpenMaya.MImage()
+        OpenMayaUI.M3dView.getM3dViewFromModelPanel(panel).readColorBuffer(image, True)
+        width, height = image.getSize()
+        if width <= 0 or height <= 0:
+            return None
+        if width > max_width:
+            height = max(1, round(height * max_width / width))
+            width = max_width
+            image.resize(width, height, False)
+        path = Path(tempfile.gettempdir()) / f"magicam_viewfinder_{os.getpid()}.jpg"
+        image.writeToFile(str(path), "jpg")
+        return path.read_bytes(), width, height
+    return None
 
 
 def units_per_meter() -> float:
@@ -148,6 +185,8 @@ class MayaCameraBridge:
         self.rec_from_range_start = True  # R1: ... dall'inizio del range di playback
         self.fault: str | None = None  # R3: perche' il ponte si e' fermato da solo (None = nessun guasto)
         self.calibrate_refusal = ""  # perche' l'ultimo Calibrate non ha fatto niente: "no_pose", "tracking" o ""
+        # mirino sul telefono: spento finche' non lo si accende dal pannello. NON PROVATO in Maya.
+        self.viewfinder = Viewfinder(lambda width: capture_camera_view(self.camera, width))
         self.rejected_commands = 0  # comandi non validi arrivati al ponte: rifiutati senza fermare niente
         self.last_error: str | None = None  # ultimo errore di una take (salvataggio, bake): lo mostra il pannello
         self.unsaved_take: Take | None = None  # take ferma ma NON salvata (errore): si puo' riprovare
@@ -351,6 +390,7 @@ class MayaCameraBridge:
             st = self.receiver.stats
             self.link_lost = st.last_recv_mono is not None and st.is_stale(time.perf_counter())
             self._maybe_send_stats()
+            self.viewfinder.tick(self.receiver, time.perf_counter())
         except Exception as e:  # R3: un guasto ferma il ponte una volta, non un errore per tick
             log.exception("tick")
             self._fail(f"error in the tick: {e}")

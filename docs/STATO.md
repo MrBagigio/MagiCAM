@@ -7,7 +7,7 @@ Com'e' adesso, non com'e' andata: la storia sta nel `CHANGELOG.md` (ultime voci 
 
 - Ramo di lavoro `punto1/english-ui-install-compat`, worktree `MagiCAM-punto1` accanto alla cartella principale.
 - Su GitHub (`master`, ramo predefinito, repo pubblico con licenza MIT) ci sono i blocchi 1, 2 e 4, compresa la
-  correzione del drop-frame. Del blocco 3 (iOS) manca il mirino.
+  correzione del drop-frame. Il mirino e' scritto e provato fuori da Maya (31/12): manca la prova in Maya e su un iPhone.
 - La CI su GitHub e' ripartita il 30/12 dopo ore in coda (causa non nota). Python: 331 test verdi su Linux e Windows,
   3.10 e 3.11. iOS: verde su `df6f7a3` (dopo, `ios/` non cambia): test Swift, build non firmata e `.ipa`.
 
@@ -40,7 +40,7 @@ NON misurato, e va scritto cosi' ovunque:
 ## Aperti
 
 1. iOS (Swift si compila solo sulla CI):
-   - mirino sul telefono;
+   - mirino: da provare in Maya e su un iPhone vero, coi numeri da scrivere in `docs/MISURE.md`;
    - riconnessione e Calibrate rifiutato da provare su un iPhone vero, spegnendo e riaccendendo il Wi-Fi;
    - ogni cambio di byte va fatto insieme in `magicam/protocol.py`, in `MagiCAMCore` e nei vettori dei due test.
 2. Esportazione USD solo da riga di comando: nel pannello non c'e' un pulsante. FBX no, per ora.
@@ -71,7 +71,7 @@ NON misurato, e va scritto cosi' ovunque:
 > voci di `CHANGELOG.md`, non la storia. Parti dal ramo `punto1/english-ui-install-compat` aggiornato a
 > `origin/master`. Prima di toccare codice lancia `ruff check .`, `ruff format --check .`, `mypy`, `pytest`: devono
 > essere verdi (331 test). Fai UN punto degli Aperti alla volta, quello che ti viene indicato; se non te ne viene
-> indicato uno e la CI e' verde, il mirino (iOS). Per ogni difetto: test rosso, cura, contrasto, voce nel
+> indicato uno e la CI e' verde, la prova del mirino con l'utente. Per ogni difetto: test rosso, cura, contrasto, voce nel
 > CHANGELOG con misurato e non misurato, un commit. Niente push, niente Maya sul PC e niente installazioni senza
 > il si' dell'utente nella tua chat. Alla fine aggiorna questo STATO riscrivendolo e manda un solo messaggio con
 > sha ed esito a chi ti ha dato l'incarico.
