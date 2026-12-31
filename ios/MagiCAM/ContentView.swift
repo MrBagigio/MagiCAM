@@ -299,10 +299,11 @@ struct ContentView: View {
                 Spacer()
                 Button("Recenter") { command(.recenter) }
                 Spacer()
-                Button(frozen ? "Release" : "Freeze") {
-                    frozenRequested = !frozen
+                Button(frozen ? "Release" : (freezePending ? "Freeze asked" : "Freeze")) {
+                    frozenRequested = !(frozen || freezePending)
                     command(frozenRequested ? .freeze : .unfreeze)
                 }
+                .lineLimit(1)
                 .tint(frozen ? .orange : .accentColor)
             }
             .buttonStyle(.bordered)
@@ -355,7 +356,7 @@ struct ContentView: View {
                 row("Extra delay (not latency)", String(format: "%.0f ms", s.latencyMs))
                 row("Maya", mayaText(s.flags))
             } else {
-                row("From the PC", manager.isRunning ? "no reply (freeze/rec shown = requested, not confirmed)" : "—")
+                row("From the PC", manager.isRunning ? "no reply (freeze and rec not confirmed)" : "—")
             }
             if manager.isRunning && manager.keyUnanswered {
                 Text("No signed answer from Maya. This phone uses a QR key: choose QR key in the MagiCAM panel, "
@@ -378,7 +379,12 @@ struct ContentView: View {
     }
 
     private var frozen: Bool {
-        freshStats?.flags.contains(.frozen) ?? frozenRequested
+        freshStats?.flags.contains(.frozen) ?? false
+    }
+
+    /// Freeze chiesto, e Maya non ha (ancora) risposto: stessa regola di REC, non «e' ferma».
+    private var freezePending: Bool {
+        manager.isRunning && freshStats == nil && frozenRequested
     }
 
     /// Registra SOLO se lo dice uno stato fresco di Maya. VISTO nel simulatore (2026-12-31): senza risposta il

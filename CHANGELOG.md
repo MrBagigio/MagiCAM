@@ -3,6 +3,15 @@
 Una voce per commit che cambia comportamento, in testa: cosa, perche', cosa e' stato misurato, cosa resta aperto.
 «Misurato» vuol dire eseguito, con il numero in `docs/MISURE.md`; altrimenti la voce dice «scritto, non misurato».
 
+### v3 — App: Freeze dice solo cio' che Maya conferma — 2026-12-31
+
+Senza una risposta fresca di Maya il pulsante diventava «Release» per la sola richiesta: diceva che la camera era ferma
+quando nessuno lo sapeva. Ora ha la regola di REC: «Release» solo se lo conferma Maya, «Freeze asked» se la richiesta e'
+in attesa. La prova nel simulatore guarda i due casi opposti: col PC che risponde si vede «Release» e poi di nuovo
+«Freeze»; su una porta dove non ascolta nessuno si vede «Freeze asked» e mai «Release». Si unisce solo se il lavoro
+`simulator` e' verde su questo commit. Aperto: un rilascio chiesto senza risposta mostra «Freeze», come REC mostra «REC».
+Non misurato: iPhone vero.
+
 ### v3 — Punto 12: il telefono finto comanda Maya vero, e quattro difetti trovati li' — 2026-12-31
 
 Banco nuovo `tests_maya/run_maya_vero.py`: apre Maya 2026 con l'interfaccia e preferenze pulite, e un telefono

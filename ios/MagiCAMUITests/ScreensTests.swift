@@ -113,6 +113,13 @@ final class ScreensTests: XCTestCase {
         tapButton("35")
         if see("LENS IS SET IN MAYA", "l'obiettivo dal telefono e' rifiutato") { save("lens_is_set_in_maya") }
 
+        // Freeze: «Release» solo perche' il PC lo conferma, e poi si torna indietro
+        tapButton("Freeze")
+        XCTAssertTrue(app.buttons["Release"].waitForExistence(timeout: 8), "il PC conferma il freeze: Release")
+        save("freeze_confirmed")
+        tapButton("Release")
+        XCTAssertTrue(app.buttons["Freeze"].waitForExistence(timeout: 8), "il PC conferma il rilascio: Freeze")
+
         tapButton("2.39")
         sleep(2)
         // nel sesto giro il tocco non aveva preso e la schermata mostrava «Full», senza che la prova lo dicesse
@@ -175,6 +182,11 @@ final class ScreensTests: XCTestCase {
             save("rec_asked_no_reply")
         }
         XCTAssertFalse(text(containing: "STOP TAKE").exists, "senza Maya il pulsante NON deve dire STOP TAKE")
+        tapButton("Freeze")
+        if see("Freeze asked", "senza risposta di Maya il pulsante dice che ha chiesto, non che e' fermo") {
+            save("freeze_asked")
+        }
+        XCTAssertFalse(app.buttons["Release"].exists, "senza Maya il pulsante NON deve dire Release")
         tapButton("Stop")
         // la chiave di nuovo, per la sessione firmata
         let again = app.textFields["or type the 26-character key"]

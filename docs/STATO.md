@@ -122,6 +122,6 @@ NON misurato, e va scritto cosi' ovunque:
 ## Punto 10, app nel simulatore in CI
 
 Su master e verde (a29e674, 31/12): l'app vera parla col ricevitore vero, col codice e con la chiave; le schermate sono
-l'artefatto `simulator-screens`. Aperto: il pulsante Freeze, senza risposta di Maya, mostra ancora cio' che si e'
-chiesto e non cio' che Maya conferma. Rimandati dall'utente: app in orizzontale, punti 15 e 17.
+l'artefatto `simulator-screens`. REC e Freeze mostrano solo cio' che Maya conferma.
+Rimandati dall'utente: app in orizzontale, punti 15 e 17.
 Non provati: ARKit, la camera, un iPhone vero.

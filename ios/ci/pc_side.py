@@ -52,6 +52,7 @@ class Director:
         self.name = name
         self.commands: list[str] = []
         self.recording = False
+        self.frozen = False
         self.calibrated = False
         self.calibrate_refused_until = 0.0
         self.lens_refused_until = 0.0
@@ -74,6 +75,8 @@ class Director:
             self.recording = True
         elif cmd == Command.REC_STOP:
             self.recording = False
+        elif cmd in (Command.FREEZE, Command.UNFREEZE):
+            self.frozen = cmd == Command.FREEZE
         elif cmd == Command.CALIBRATE:
             if self.calibrated or "CALIBRATE" in self.commands[:-1]:
                 self.calibrated = True
@@ -90,6 +93,8 @@ class Director:
             flags |= StatsFlag.CALIBRATED
         if self.recording:
             flags |= StatsFlag.RECORDING
+        if self.frozen:
+            flags |= StatsFlag.FROZEN
         if now < self.calibrate_refused_until:
             flags |= StatsFlag.CALIBRATE_REFUSED
         if now < self.lens_refused_until:
