@@ -74,6 +74,11 @@ NON misurato, e va scritto cosi' ovunque:
 11. `unread_dropped`, `jumps` e le take recuperate ora si vedono nel pannello (testo provato, widget in Maya no);
     sul telefono no.
 
+12. Firma dei messaggi (punto 1, chiude anche il 2): disegno in `docs/PROTOCOL.md`, NON implementato. Aspetta la
+    scelta dell'utente: segreto lungo con codice QR una volta sola (proposta) oppure restare al codice a 6 cifre.
+13. Secondo gruppo (31/12): A avvisi nel pannello, B profili Wi-Fi nel telefono finto, C ritorno da una chiamata
+    senza Recenter. Non cominciati: 13 obiettivi, 14 ciak, 16 formato nel mirino; fermi 10, 15, 17 e il 12.
+
 ## Limiti da rispettare
 
 - Un difetto si dimostra con un test rosso prima di curarlo; un controllo deve saper fallire (contrasto).

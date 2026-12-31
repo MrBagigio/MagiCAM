@@ -114,6 +114,41 @@ Si rifiuta un pezzo col conto o le lunghezze che non tornano. Datagramma al mass
 
 Provato in `tests/test_viewfinder.py` e `ViewfinderTests.swift`. NON provato in Maya ne' su un iPhone.
 
+## Firma dei messaggi — DISEGNO, non implementato (2026-12-31)
+
+Fermo al disegno perche' cambia come il regista abbina il telefono: la scelta e' dell'utente.
+
+**Che cosa chiude.** Oggi chi sta sulla stessa rete puo' mandare pose finte a un telefono abbinato di cui
+falsifica l'indirizzo, e con codici sbagliati puo' impedire al telefono vero di abbinarsi (limite scritto in
+`tests/test_hardening.py`). Con la firma un pacchetto senza la chiave si scarta prima di toccare qualunque stato:
+il freno ai codici non serve piu' e non puo' piu' essere usato contro il telefono vero.
+
+**Perche' il codice a 6 cifre non basta come chiave.** Chi ascolta UN pacchetto firmato puo' provare a tavolino
+tutti i 1.000.000 di codici finche' la firma torna. Allungare il calcolo (PBKDF2) sposta il conto da secondi a
+ore di una scheda grafica: non e' una difesa. Uno scambio di chiavi che regga un codice corto (PAKE) chiede curve
+ellittiche, che la libreria standard di Python non ha: scriverle a mano sarebbe crittografia fatta in casa, e una
+dipendenza obbligatoria in `magicam/` e' esclusa.
+
+**Proposta.** Un segreto lungo, una volta sola.
+- Il pannello genera 128 bit a caso e li mostra come codice QR (e come 26 caratteri, per chi non puo' inquadrare).
+  Il telefono lo inquadra una volta e lo tiene nel portachiavi; da li' in poi nessun codice da digitare.
+- Ogni datagramma porta in coda 16 byte: `HMAC-SHA256(chiave_di_verso, datagramma)[:16]`. Due chiavi derivate dal
+  segreto, una per verso (telefono→PC, PC→telefono), cosi' un pacchetto non si puo' rimandare al mittente.
+- Contro i pacchetti registrati e rimandati: il PC sceglie un numero a caso a ogni Start e lo manda (firmato) al
+  telefono; la chiave di verso di quella sessione lo include. I pacchetti di una sessione vecchia non tornano. Dentro
+  la sessione valgono le regole di oggi: `seq` e `t_sensor` che vanno avanti.
+- Versione 3 del protocollo: posa 62 → 78 byte. Col segreto impostato il PC accetta solo la 3 firmata; senza
+  segreto resta la 2 di oggi (chiunque sulla LAN, come scritto nei limiti).
+- Mezzi: `hmac` e `hashlib` in Python (ci sono nel Python di Maya), CryptoKit su iOS. Nessuna dipendenza nuova.
+
+**Limite che resta.** Solo firma, niente cifratura: Python senza dipendenze non ha AES. Chi ascolta la rete vede
+il movimento della camera e le immagini del mirino; non puo' cambiarli ne' fingersi il telefono.
+
+**Alternativa scartata, se l'abbinamento non deve cambiare.** Tenere il codice a 6 cifre come chiave: ferma chi
+manda pacchetti a caso, non chi ascolta e fa il conto. Non va chiamata sicurezza.
+
+Non misurato: il costo della firma per posa nel tick di Maya e sul telefono.
+
 ## Perche' non JSON, non OSC
 
 Il v1 aveva tre formati (JSON, OSC float, OSC blob) senza versione; il telefono ne usava uno; `t` era mandato e mai
