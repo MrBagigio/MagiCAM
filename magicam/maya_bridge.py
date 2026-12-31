@@ -66,6 +66,7 @@ STATS_PERIOD_S = 0.5
 LENS_FROM_MAYA = "maya"  # R5: la focale resta quella messa in Maya (predefinito)
 LENS_FROM_PHONE = "phone"  # la focale segue quella dell'iPhone, dal vivo e nelle chiavi
 LENS_OPTION_VAR = "magicam_lens_source"  # dove la scelta resta fra una sessione di Maya e l'altra
+OLD_APP_NOTICE_S = 5.0  # l'avviso «app vecchia» resta questo tanto dopo l'ultimo pacchetto non firmato
 LENS_MM_RANGE = (8.0, 400.0)  # focali che un obiettivo vero puo' avere
 CALIBRATE_REFUSAL_SHOWN_S = 3.0  # per quanto le stats dicono al telefono che il Calibrate e' stato rifiutato
 TAKES_GROUP = "magicam_takes_grp"
@@ -368,6 +369,14 @@ class MayaCameraBridge:
     def old_app_packets(self) -> int:
         """Pacchetti non firmati rifiutati: un'app di prima che prova a collegarsi col QR acceso."""
         return self.receiver.stats.unsigned
+
+    def old_app_trying(self, now: float | None = None) -> bool:
+        """Un'app senza chiave sta provando ADESSO: l'avviso si spegne quando smette. MISURATO prima della cura:
+        il contatore non torna a zero, e un solo pacchetto lasciava l'avviso acceso per sempre."""
+        last = self.receiver.stats.last_unsigned_mono
+        if self.pairing_mode != "qr" or last is None:
+            return False
+        return (time.perf_counter() if now is None else now) - last <= OLD_APP_NOTICE_S
 
     def _start_timer(self) -> None:
         try:

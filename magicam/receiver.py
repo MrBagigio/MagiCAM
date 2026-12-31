@@ -59,6 +59,7 @@ class Stats:
     throttled: int = 0  # comandi non guardati perche' quell'indirizzo ha sbagliato troppi codici di fila
     takeovers: int = 0  # il telefono attivo e' cambiato (app riaperta su un'altra porta, o primo telefono zitto)
     unsigned: int = 0  # col segreto impostato: pacchetti v2 non firmati (un'app di prima), rifiutati
+    last_unsigned_mono: float | None = None  # quando e' arrivato l'ultimo
     bad_signature: int = 0  # firmati con una chiave che non e' la nostra, o alterati in viaggio
     replayed: int = 0  # firmati bene ma gia' visti o piu' vecchi dell'ultimo: ripetuti, o arrivati tardi
     jumps: int = 0  # pose a piu' di JUMP_SPEED_M_S dalla precedente: contate, non scartate
@@ -385,6 +386,7 @@ class Receiver:
         version = signing.version_of(data)
         if version == signing.PLAIN_VERSION:
             st.unsigned += 1  # un'app di prima: non e' «muta», e' rifiutata, e si conta per dirlo
+            st.last_unsigned_mono = now
             return
         if version != signing.SIGNED_VERSION:
             st.rejected += 1
