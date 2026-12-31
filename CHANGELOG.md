@@ -3,6 +3,18 @@
 Una voce per commit che cambia comportamento, in testa: cosa, perche', cosa e' stato misurato, cosa resta aperto.
 «Misurato» vuol dire eseguito, con il numero in `docs/MISURE.md`; altrimenti la voce dice «scritto, non misurato».
 
+### v2 — Ciak: il numero si legge dai nomi, e la take recuperata tiene scena e numero — 2026-12-31
+
+Due difetti visti rileggendo il ciak, dimostrati con un test rosso e poi curati. (1) Per trovare il numero dopo
+si caricavano tutte le take: MISURATO 3,8 s con 20 take da 10 minuti (3,4 MiB l'una), sul thread di Maya, prima
+che il REC partisse. Ora si leggono i nomi dei file, senza aprirli: stessa libreria, sotto il millesimo (vedi
+MISURE). (2) Una take recuperata dal diario perdeva scena e numero, e una take che non si legge non contava: il
+numero si poteva riusare. Ora il diario porta scena e numero, e contano anche le take illeggibili, quelle nel
+cestino e i diari rimasti.
+
+Non misurato: in Maya. Aperto: due scene i cui nomi diventano lo stesso nome di file («12 A» e «12_A»)
+contano insieme: il numero sale, non si riusa.
+
 ### v2 — Mirino: formato (16:9, 1,85, 2,39) e margine di sicurezza — 2026-12-31
 
 Sul telefono, sopra l'immagine di Maya, una maschera scura fuori dal formato scelto e una riga tratteggiata al 90%.
