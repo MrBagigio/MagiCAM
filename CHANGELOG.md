@@ -84,6 +84,10 @@ Il fallimento rimasto era un difetto VERO dell'app: «No signed answer from Maya
 Status, fuori vista, e il banner consigliava di controllare il codice. Ora lo dice il banner. In quel giro il tocco su
 2.39 non aveva preso e la prova taceva: ora lo controlla.
 
+ESITO del settimo giro (a29e674), letto: VERDE, `simulator` compreso, 0 fallimenti. 4985 pose col codice e 438 firmate,
+0 perse, 0 «non abbinate»; 324 e 35 immagini del mirino. Nelle 16 schermate si vede anche l'avviso della chiave nel
+banner. Aperto: il pulsante Freeze segue ancora la regola vecchia di REC. Non misurato: ARKit, camera, iPhone vero.
+
 Non prova: ARKit, la camera, il QR letto davvero, la rete vera, Maya e il suo ponte, un iPhone vero.
 
 ### v3 — Firma: l'app iOS prende la chiave dal QR e firma — 2026-12-31

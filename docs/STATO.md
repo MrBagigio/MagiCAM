@@ -49,7 +49,7 @@ NON misurato, e va scritto cosi' ovunque:
    - riconnessione e Calibrate rifiutato da provare su un iPhone vero, spegnendo e riaccendendo il Wi-Fi;
    - ogni cambio di byte va fatto insieme in `magicam/protocol.py`, in `MagiCAMCore` e nei vettori dei due test.
 1b. Telefono simulato (utente, 31/12). Il pezzo Python c'e': `magicam/fake_phone.py` e la batteria
-   `python -m magicam.sim_battery` (9 scenari su 9); manca la focale vera al posto dell'ipotesi. L'app nel simulatore iOS non e' cominciata. Appunti:
+   `python -m magicam.sim_battery` (9 scenari su 9); manca la focale vera al posto dell'ipotesi. L'app nel simulatore iOS e' fatta (punto 10). Appunti:
    - telefono finto in Python, profilo «iPhone 13 Pro», estendendo `magicam/simulator.py`: codice e PING, comandi,
      lettura delle stats, richiesta e ricomposizione del mirino, focale e misura dell'immagine, mano che trema,
      buchi di rete, app che riparte; contro il ricevitore vero in loopback. Deve saper fallire: provarlo contro
@@ -119,12 +119,9 @@ NON misurato, e va scritto cosi' ovunque:
 > il si' dell'utente nella tua chat. Alla fine aggiorna questo STATO riscrivendolo e manda un solo messaggio con
 > sha ed esito a chi ti ha dato l'incarico.
 
-## Punto 10, app nel simulatore in CI (ramo `simulatore/app-in-ci`, PR 21)
+## Punto 10, app nel simulatore in CI
 
-Fatto: sorgente di pose finta solo in Debug, prova XCUITest, lato PC col ricevitore vero, schermate come
-artefatto `simulator-screens`; app e ricevitore si parlano col codice e con la firma (chiave finta). L'esito
-dell'ultimo giro sta nel CHANGELOG, voce «Punto 10»: finche' li' non c'e' scritto verde, il lavoro `simulator`
-e' rosso. Aperto: il pulsante Freeze senza risposta di Maya ha ancora la regola vecchia di REC.
-
-RIMANDATI DALL'UTENTE (2026-12-31), non cominciati: l'app in orizzontale; punto 15, rivedere l'ultima take
-sul telefono; punto 17, fuoco e diaframma con la regola dell'obiettivo (decide Maya, salvo scelta nel pannello).
+Su master e verde (a29e674, 31/12): l'app vera parla col ricevitore vero, col codice e con la chiave; le schermate sono
+l'artefatto `simulator-screens`. Aperto: il pulsante Freeze, senza risposta di Maya, mostra ancora cio' che si e'
+chiesto e non cio' che Maya conferma. Rimandati dall'utente: app in orizzontale, punti 15 e 17.
+Non provati: ARKit, la camera, un iPhone vero.

@@ -53,7 +53,7 @@ license, so each part can be read, changed and reused.
   the QR, a real network and Maya are not part of that run;
 - the receiver rules added in December (app restart, pairing during packet loss, one active phone): tested with
   built packets and local sockets, not with a real phone;
-- the timecode in take metadata and the lens choice, inside Maya;
+- the timecode in take metadata, inside Maya;
 - the USD export in a USD reader.
 
 The full log, in Italian, is in [`docs/MISURE.md`](docs/MISURE.md).
