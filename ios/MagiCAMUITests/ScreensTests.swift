@@ -115,6 +115,10 @@ final class ScreensTests: XCTestCase {
 
         tapButton("2.39")
         sleep(2)
+        // nel sesto giro il tocco non aveva preso e la schermata mostrava «Full», senza che la prova lo dicesse
+        let ratio = app.buttons["2.39"].firstMatch
+        if !ratio.isSelected { tapButton("2.39"); sleep(1) }
+        XCTAssertTrue(ratio.isSelected, "il formato 2.39 non e' scelto")
         XCTAssertTrue(app.descendants(matching: .any)["Maya camera view"].waitForExistence(timeout: 8),
                       "il mirino non mostra l'immagine del PC")
         save("viewfinder_239_controls")

@@ -83,6 +83,13 @@ struct ContentView: View {
         }
     }
 
+    /// Chiave QR senza risposta firmata: va detto QUI. VISTO nel simulatore (2026-12-31): l'avviso stava solo in fondo
+    /// alla sezione Status, e il banner consigliava di controllare il codice, che con la chiave non c'entra.
+    private var keyProblem: String? {
+        guard manager.isRunning, manager.keyUnanswered else { return nil }
+        return "No signed answer from Maya: choose QR key there, or remove the key here"
+    }
+
     private var liveBanner: some View {
         let s = live
         return VStack(spacing: 2) {
@@ -90,8 +97,9 @@ struct ContentView: View {
                 .font(.system(size: 26, weight: .heavy, design: .rounded))
                 .minimumScaleFactor(0.6)
                 .lineLimit(1)
-            Text(s.detail)
+            Text(keyProblem ?? s.detail)
                 .font(.system(.subheadline, design: .monospaced))
+                .minimumScaleFactor(0.7)
                 .lineLimit(2)
                 .multilineTextAlignment(.center)
         }

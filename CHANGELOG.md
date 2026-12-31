@@ -75,7 +75,14 @@ SCRITTI e compilano, non visti.
 
 Dopo il quinto giro, letto il registro: «Stop» e' cercato dopo ognuno dei 18 scorrimenti e non si incontra mai. Gli
 scorrimenti veloci, col modulo alto un terzo dello schermo, vanno da cima a fondo senza fermarsi a meta'. La prova ora
-trascina a passi corti e senza inerzia. L'esito del sesto giro si scrive dopo averlo letto.
+trascina a passi corti e senza inerzia. 
+
+ESITO del sesto giro (ed3bb3b), letto: 1 fallimento su 4 di prima; era la prova, non l'app, a perdere «Stop». Visti
+nelle 15 schermate: «REC ASKED · NO REPLY» senza Maya, «Close», chiave sbagliata e chiave salvata, sessione firmata con
+REC e mirino (33 immagini firmate), porta 9000, banner fisso. Pose: 4590 col codice, 450 firmate, 0 perse.
+Il fallimento rimasto era un difetto VERO dell'app: «No signed answer from Maya» stava solo in fondo alla sezione
+Status, fuori vista, e il banner consigliava di controllare il codice. Ora lo dice il banner. In quel giro il tocco su
+2.39 non aveva preso e la prova taceva: ora lo controlla.
 
 Non prova: ARKit, la camera, il QR letto davvero, la rete vera, Maya e il suo ponte, un iPhone vero.
 
