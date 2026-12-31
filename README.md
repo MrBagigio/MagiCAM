@@ -1,7 +1,11 @@
 # MagiCAM
 
-Use an iPhone as a virtual camera in Autodesk Maya. The app tracks the phone with ARKit and sends its position and
-rotation over the local network; a panel inside Maya applies them to a camera and records takes as keyframes.
+Pick up your iPhone and direct a 3D scene in Autodesk Maya as if you were holding the film camera: walk through the
+set, find the framing, press REC. Every take is recorded as a new camera. It is meant for short films, music videos
+and previs, where a small team wants handheld camera work without a motion capture stage.
+
+The app tracks the phone with ARKit and sends its position and rotation over the local network; a panel inside Maya
+applies them to a camera and records takes as keyframes.
 
 **Status: alpha.** It works on the author's setup and has not been installed by anyone else yet. What has been measured,
 and what has not, is listed below. If you try it, an issue saying what happened is the most useful thing you can send.
