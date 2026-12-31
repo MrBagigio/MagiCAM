@@ -208,33 +208,37 @@ final class UDPLinkTests: XCTestCase {
         link.disconnect()
     }
 
-    /// Un errore di ricezione a connessione ancora pronta: le risposte devono riprendere. L'errore si passa a mano,
-    /// al posto della risposta vera: con la porta chiusa in loopback non e' capitato (il test qui sopra passava gia').
+    /// Una ricezione finita con un errore a connessione ancora pronta: le risposte devono riprendere. L'errore e'
+    /// messo a mano sulla prima risposta: con la porta chiusa in loopback non e' capitato (test qui sopra).
     func testRepliesResumeAfterAReceiveError() throws {
         let rx = try Receiver()
+        rx.reply = Data([1, 2, 3])
         let port = rx.start()
         defer { rx.stop() }
         let link = UDPLink()
         let lock = NSLock()
+        var receives = 0
         var replies = 0
+        link.receiveError = { real in // sempre sulla coda del link
+            receives += 1
+            return receives == 1 ? .posix(.ECONNREFUSED) : real
+        }
         link.onReceive = { _ in
             lock.lock()
             replies += 1
             lock.unlock()
         }
         link.connect(host: "127.0.0.1", port: port)
-        streamPoses(link, rx, peer: 0, want: 5) // la ricezione vera e' in attesa: il PC non ha ancora risposto
-
-        link.received(nil, .posix(.ECONNREFUSED), from: try XCTUnwrap(link.current))
-        // la risposta vera consuma la ricezione rimasta in attesa: ne servono molte per vedere che il giro e' vivo
-        rx.reply = Data([1, 2, 3])
-        streamPoses(link, rx, peer: 1, want: 20)
-        Thread.sleep(forTimeInterval: 0.3)
+        let end = Date().addingTimeInterval(3)
+        while Date() < end {
+            link.send(Self.pose(0))
+            usleep(5000)
+        }
+        link.disconnect()
         lock.lock()
         let got = replies
         lock.unlock()
-        XCTAssertGreaterThanOrEqual(got, 10)
-        link.disconnect()
+        XCTAssertGreaterThanOrEqual(got, 20, "dopo l'errore le risposte non sono riprese")
     }
 
     /// La chiusura della connessione vecchia arriva in ritardo: non deve spegnere quella nuova.
