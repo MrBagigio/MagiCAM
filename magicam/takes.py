@@ -23,6 +23,7 @@ import math
 import os
 import re
 import shutil
+import sys
 import time
 from bisect import bisect_right
 from collections.abc import Iterable, Sequence
@@ -86,18 +87,22 @@ class Take:
 
 
 JOURNAL_SUFFIX = ".magicam.rec"  # la take mentre si gira: una riga per campione
+JOURNAL_EMPTY_AFTER_S = 5.0  # un diario senza campioni si butta solo se e' piu' vecchio di cosi'
 JOURNAL_FLUSH_EVERY = 30  # campioni fra due scritture: mezzo secondo a 60 Hz
 
 
 def recover_journal(path: Path) -> Take | None:
-    """La take rimasta in un diario (Maya morto a meta' ripresa). Una riga rotta in fondo si ignora."""
+    """La take rimasta in un diario (Maya morto a meta' ripresa). Una riga rotta in fondo si ignora.
+
+    None = diario valido ma senza campioni (niente da perdere). `TakeError` = non si legge o non e' un diario:
+    chi chiama NON deve cancellarlo."""
     try:
         lines = path.read_text(encoding="utf-8").splitlines()
         head = json.loads(lines[0])
-    except (OSError, IndexError, json.JSONDecodeError):
-        return None
+    except (OSError, IndexError, ValueError) as e:
+        raise TakeError(f"{path.name}: journal not readable ({e})") from e
     if not isinstance(head, dict) or head.get("magicam_journal") != 1:
-        return None
+        raise TakeError(f"{path.name}: not a MagiCAM journal")
     samples: list[Sample] = []
     for line in lines[1:]:
         try:
@@ -116,6 +121,37 @@ def recover_journal(path: Path) -> Take | None:
     return Take(str(head.get("name") or path.name[: -len(JOURNAL_SUFFIX)]), tuple(samples), meta)
 
 
+_LOCK_AT = 1 << 30  # il byte che si blocca: ben oltre la fine di qualunque diario, cosi' leggerlo resta possibile
+
+
+def _lock_journal(path: Path) -> int | None:
+    """Il lucchetto di chi sta scrivendo (o recuperando) un diario: muore col processo che lo tiene.
+
+    Torna il descrittore da chiudere per lasciarlo, o None se lo tiene un altro (un altro Maya sta girando quella
+    take). `OSError` se il file non si apre."""
+    fd = os.open(path, os.O_RDWR | getattr(os, "O_BINARY", 0))
+    try:
+        if sys.platform == "win32":
+            import msvcrt
+
+            os.lseek(fd, _LOCK_AT, os.SEEK_SET)
+            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        os.close(fd)
+        return None
+    return fd
+
+
+def _unlock(fd: int | None) -> None:
+    if fd is not None:
+        with contextlib.suppress(OSError):
+            os.close(fd)
+
+
 class TakeRecorder:
     """Accumula campioni mentre `recording` e' vero. `add` va chiamato a ogni posa applicata (dal tick del bridge)."""
 
@@ -130,6 +166,7 @@ class TakeRecorder:
         self.journal_path: Path | None = None
         self._journal: TextIO | None = None
         self._unflushed = 0
+        self._lock_fd: int | None = None
 
     def start(
         self, name: str, frame: float | None = None, journal: Path | None = None, extra: dict[str, object] | None = None
@@ -185,27 +222,53 @@ class TakeRecorder:
 
     def _open_journal(self, path: Path | None, extra: dict[str, object]) -> None:
         """Il diario: la take scritta mentre si gira. MISURATO prima della cura: stava solo in memoria fino allo
-        stop, e con Maya morto a meta' era persa. Se non si puo' aprire si gira lo stesso, senza."""
+        stop, e con Maya morto a meta' era persa. Se non si puo' aprire si gira lo stesso, senza.
+
+        Non si apre mai sopra un diario che c'e' gia' (una ripresa interrotta non ancora recuperata, con lo stesso
+        nome): si prende un nome libero. Il lucchetto dice agli altri Maya che questa take e' viva."""
         self._close_journal()
         self.journal_path = None
         if path is None:
             return
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
-            self._journal = path.open("w", encoding="utf-8")
+            stem = path.name[: -len(JOURNAL_SUFFIX)] if path.name.endswith(JOURNAL_SUFFIX) else path.name
+            candidate, k = path, 1
+            while True:
+                try:
+                    self._journal = candidate.open("x", encoding="utf-8")
+                    break
+                except FileExistsError:
+                    candidate = path.with_name(f"{stem}_{k}{JOURNAL_SUFFIX}")
+                    k += 1
             head = {"magicam_journal": 1, "name": self.name, "rec_frame": self.rec_frame, **extra}
             self._journal.write(json.dumps(head) + "\n")
             self._journal.flush()
-            self.journal_path = path
+            self.journal_path = candidate
         except OSError as e:
             log.warning("take journal not written (%s): recording in memory only", e)
             self._journal = None
+            return
+        try:
+            self._lock_fd = _lock_journal(candidate)
+        except OSError:
+            self._lock_fd = None
+        if self._lock_fd is None:
+            log.warning("take journal not locked: another MagiCAM on this folder could take it for an interrupted take")
 
-    def _close_journal(self) -> None:
+    def _close_journal(self, keep_lock: bool = False) -> None:
         if self._journal is not None:
             with contextlib.suppress(OSError):
                 self._journal.close()
             self._journal = None
+        if not keep_lock:
+            _unlock(self._lock_fd)
+            self._lock_fd = None
+
+    def abandon_for_test(self) -> None:
+        """Solo per i test: come se il processo fosse morto. Il diario resta com'e', il lucchetto cade."""
+        _unlock(self._lock_fd)
+        self._lock_fd = None
 
     def discard_journal(self) -> None:
         """Da chiamare DOPO che la take e' stata salvata: il diario non serve piu'."""
@@ -219,7 +282,7 @@ class TakeRecorder:
         if not self.recording:
             raise RuntimeError("no take is being recorded")
         self.recording = False
-        self._close_journal()
+        self._close_journal(keep_lock=True)  # il lucchetto resta finche' la take non e' salvata
         meta: dict[str, object] = {
             "created": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "magicam_version": __version__,
@@ -474,25 +537,49 @@ class TakeLibrary:
 
     def __init__(self, folder: Path) -> None:
         self.folder = folder
+        self.unrecovered: _Paths = []  # diari lasciati dove sono dall'ultimo recupero
 
     def list(self) -> list[Path]:
         if not self.folder.is_dir():
             return []
         return sorted(p for p in self.folder.iterdir() if p.name.endswith(TAKE_SUFFIX) and p.is_file())
 
-    def recover_unfinished(self, skip: Path | None = None) -> _Paths:
-        """Trasforma in take i diari rimasti da una ripresa interrotta. `skip`: il diario della ripresa in corso."""
+    def recover_unfinished(self) -> _Paths:
+        """Trasforma in take i diari rimasti da una ripresa interrotta.
+
+        Un diario si cancella SOLO dopo che la sua take e' stata salvata. Non si tocca quello che un altro processo
+        sta scrivendo (lucchetto), quello che non si legge e quello il cui salvataggio fallisce: restano dove sono,
+        elencati in `unrecovered`, e uno che non va non ferma gli altri."""
         saved: _Paths = []
+        self.unrecovered = []
         if not self.folder.is_dir():
             return saved
         for journal in sorted(self.folder.glob(f"*{JOURNAL_SUFFIX}")):
-            if skip is not None and journal == skip:
+            try:
+                fd = _lock_journal(journal)
+            except OSError as e:
+                log.warning("unfinished take %s left where it is: %s", journal.name, e)
+                self.unrecovered.append(journal)
                 continue
-            take = recover_journal(journal)
-            if take is not None:
-                saved.append(self.save(take))
-            with contextlib.suppress(OSError):
-                journal.unlink()
+            if fd is None:
+                continue  # qualcuno la sta girando adesso
+            done = False
+            try:
+                take = recover_journal(journal)
+                if take is None:
+                    # vuoto: via, ma non se e' appena nato (un altro Maya che ha premuto Rec in questo istante)
+                    done = time.time() - journal.stat().st_mtime > JOURNAL_EMPTY_AFTER_S
+                else:
+                    saved.append(self.save(take))
+                    done = True
+            except Exception as e:  # noqa: BLE001  un diario che non va non deve fermare gli altri
+                log.warning("unfinished take %s left where it is: %s", journal.name, e)
+                self.unrecovered.append(journal)
+            finally:
+                _unlock(fd)
+            if done:
+                with contextlib.suppress(OSError):
+                    journal.unlink()
         return saved
 
     def save(self, take: Take) -> Path:

@@ -52,7 +52,7 @@ def test_a_take_cut_short_is_recovered_from_its_journal(tmp_path):
 
 
 def test_the_library_turns_leftover_journals_into_takes_once(tmp_path):
-    record(100, tmp_path / ("shot" + takes.JOURNAL_SUFFIX))
+    crashed(100, tmp_path / ("shot" + takes.JOURNAL_SUFFIX))
     lib = TakeLibrary(tmp_path)
     saved = lib.recover_unfinished()
     assert len(saved) == 1 and len(load_take(saved[0]).samples) >= 70
@@ -229,3 +229,101 @@ def test_poses_dropped_because_maya_stood_still_are_counted():
         r._handle(pose(i, 1.0 + i / 60.0), A, i / 60.0)
     assert len(r.drain_recent()) == 500 and r.stats.unread_dropped == 2000 - RECENT_MAXLEN
     assert receiver.RECENT_MAXLEN == 1024
+
+
+# --- il recupero non deve mai cancellare materiale buono (lettura della PR 5) ---------------------------------------
+
+
+def crashed(n: int, journal) -> TakeRecorder:
+    """Una ripresa il cui processo e' morto: il diario resta, il lucchetto del processo non c'e' piu'."""
+    rec = record(n, journal)
+    rec.abandon_for_test()
+    return rec
+
+
+def test_a_journal_that_cannot_be_read_is_left_where_it_is(tmp_path, monkeypatch):
+    broken = tmp_path / ("broken" + takes.JOURNAL_SUFFIX)
+    broken.write_text("{ not json\n[1, 2, 3]\n", encoding="utf-8")
+    lib = TakeLibrary(tmp_path)
+    assert lib.recover_unfinished() == [] and broken.exists() and lib.unrecovered == [broken]
+    # un diario buono che in quel momento non si legge (file bloccato, disco di rete)
+    good = tmp_path / ("good" + takes.JOURNAL_SUFFIX)
+    crashed(60, good)
+    broken.unlink()
+    real = takes.Path.read_text
+
+    def locked(self, *a, **k):
+        raise PermissionError("locked")
+
+    monkeypatch.setattr(takes.Path, "read_text", locked)
+    assert lib.recover_unfinished() == [] and good.exists()
+    monkeypatch.setattr(takes.Path, "read_text", real)
+    assert len(lib.recover_unfinished()) == 1 and not good.exists()
+
+
+def test_a_take_being_recorded_by_someone_else_is_not_touched(tmp_path):
+    journal = tmp_path / ("live" + takes.JOURNAL_SUFFIX)
+    rec = record(100, journal)  # un altro Maya sta girando, sulla stessa cartella
+    assert TakeLibrary(tmp_path).recover_unfinished() == [] and journal.exists()
+    for i in range(100, 160):
+        rec.add(msg(i, 10.0 + i / 60.0), HERE)
+    assert len(rec.stop().samples) == 160
+    assert takes.recover_journal(journal) is not None and len(takes.recover_journal(journal).samples) == 160
+
+
+def test_a_new_take_with_the_name_of_a_leftover_journal_does_not_erase_it(tmp_path):
+    journal = tmp_path / ("shot" + takes.JOURNAL_SUFFIX)
+    crashed(100, journal)
+    rec = record(5, journal)
+    assert rec.journal_path != journal and rec.journal_path.exists()
+    left = takes.recover_journal(journal)
+    assert left is not None and len(left.samples) >= 70
+
+
+def test_one_journal_that_fails_to_save_does_not_stop_the_others(tmp_path, monkeypatch):
+    crashed(60, tmp_path / ("a" + takes.JOURNAL_SUFFIX))
+    crashed(60, tmp_path / ("b" + takes.JOURNAL_SUFFIX))
+    lib = TakeLibrary(tmp_path)
+    real, calls = lib.save, []
+
+    def flaky(take):
+        calls.append(take.name)
+        if len(calls) == 1:
+            raise OSError("disk full")
+        return real(take)
+
+    monkeypatch.setattr(lib, "save", flaky)
+    saved = lib.recover_unfinished()
+    assert len(saved) == 1 and len(calls) == 2
+    assert (tmp_path / ("a" + takes.JOURNAL_SUFFIX)).exists() and not (tmp_path / ("b" + takes.JOURNAL_SUFFIX)).exists()
+    assert len(lib.recover_unfinished()) == 1  # al giro dopo, quello rimasto si recupera
+
+
+def test_a_take_saved_at_the_second_try_leaves_no_journal(monkeypatch, tmp_path):
+    b, r, _calls = bridge(monkeypatch)
+    cmds = maya_bridge._cmds()
+    cmds.file = lambda *a, **k: ""
+    cmds.currentUnit = lambda *a, **k: "film"
+    lib = TakeLibrary(tmp_path)
+    real = lib.save
+    monkeypatch.setattr(b, "take_library", lambda: lib)
+    monkeypatch.setattr(b, "bake_take", lambda *a, **k: 0)
+    b.rec_plays_timeline = False
+    r._handle(pose(0, 1.0), A, 0.0)
+    b.tick()
+    b.handle_command(Command.CALIBRATE)
+    b.start_take("shot")
+    for i in range(1, 31):
+        r._handle(pose(i, 1.0 + i / 60.0), A, i / 60.0)
+        b.tick()
+
+    def full(take):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(lib, "save", full)
+    with pytest.raises(OSError):
+        b.stop_take(bake=False)
+    assert b.unsaved_take is not None and len(list(tmp_path.glob("*" + takes.JOURNAL_SUFFIX))) == 1
+    monkeypatch.setattr(lib, "save", real)
+    assert b.save_unsaved_take() is not None
+    assert list(tmp_path.glob("*" + takes.JOURNAL_SUFFIX)) == [] and lib.recover_unfinished() == []

@@ -555,6 +555,7 @@ class MayaCameraBridge:
             return None
         path = self.take_library().save(self.unsaved_take)
         self.unsaved_take = None
+        self.recorder.discard_journal()  # MISURATO prima della cura: restava, e allo Start dopo nasceva una take doppia
         self.last_take_path = path
         return path
 

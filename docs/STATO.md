@@ -8,7 +8,7 @@ Com'e' adesso, non com'e' andata: la storia sta nel `CHANGELOG.md` (ultime voci 
 - Ramo di lavoro `punto1/english-ui-install-compat`, worktree `MagiCAM-punto1` accanto alla cartella principale.
 - Su GitHub (`master`, ramo predefinito, repo pubblico con licenza MIT) ci sono i blocchi 1, 2 e 4, compresa la
   correzione del drop-frame. Il mirino e' scritto e provato fuori da Maya (31/12): manca la prova in Maya e su un iPhone.
-- La CI su GitHub e' ripartita il 30/12 dopo ore in coda (causa non nota). Python: 369 test verdi su Linux e Windows fino a `61d101f`; col primo gruppo di robustezza 385 in locale, piu' 2 sul file USD che girano solo nella CI;
+- La CI su GitHub e' ripartita il 30/12 dopo ore in coda (causa non nota). Python: 369 test verdi su Linux e Windows fino a `61d101f`; col primo gruppo di robustezza 390 in locale, piu' 2 sul file USD che girano solo nella CI;
   3.10 e 3.11. iOS: verde su `772cbac`, col mirino: test Swift e build non firmata dell'app (rosso su `00fefe5` per un vettore
   sbagliato nel test, vedi CHANGELOG).
 

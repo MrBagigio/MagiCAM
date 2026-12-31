@@ -31,7 +31,16 @@ Sospetti nati leggendo il codice. Per ognuno il test prima (`tests/test_hardenin
   posizione, direzione, focale, unita' e fotogrammi. Gira solo nella CI, che installa usd-core per i test; sul PC si
   salta. Non e' una dipendenza di `magicam/`.
 
-pytest locale: 385 verdi, 2 saltati (USD). Non misurato: il diario con Maya vero che muore; il recupero all'avvio
+**Il recupero riletto prima dell'unione (cinque rischi di cancellare materiale buono, tutti dimostrati rossi).**
+Un diario illeggibile veniva cancellato senza salvarne niente; un secondo Maya sulla stessa cartella prendeva la
+ripresa in corso nel primo; una take salvata al secondo tentativo lasciava il diario e nasceva doppia; una
+ripresa con lo stesso nome di un diario rimasto lo cancellava; un salvataggio fallito fermava il recupero degli
+altri. Ora: il diario si cancella solo dopo che la sua take e' salvata; chi gira tiene un lucchetto sul diario
+(`msvcrt` su Windows, `flock` altrove) che muore col processo e resta fino al salvataggio; il diario nuovo
+prende un nome libero; quelli lasciati dove sono stanno in `TakeLibrary.unrecovered` e nel registro. Limite: su
+un disco che non sa fare lucchetti il diario non viene mai recuperato da solo (resta li').
+
+pytest locale: 390 verdi, il file dei 2 test USD saltato. Non misurato: il diario con Maya vero che muore; il recupero all'avvio
 in Maya; la corrente che salta (il diario passa i dati al sistema, non forza il disco).
 
 **Aperto.** `unread_dropped` e `jumps` non si vedono nel pannello ne' sul telefono. I limiti nuovi non sono
