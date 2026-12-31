@@ -3,6 +3,23 @@
 Una voce per commit che cambia comportamento, in testa: cosa, perche', cosa e' stato misurato, cosa resta aperto.
 «Misurato» vuol dire eseguito, con il numero in `docs/MISURE.md`; altrimenti la voce dice «scritto, non misurato».
 
+### v2 — iPhone: il collegamento si riapre da solo, il Calibrate rifiutato si vede — 2026-12-31
+
+**Cosa.** (1) Una connessione guasta si riapre da sola dopo 1 s verso lo stesso PC, e ricomincia col PING; dopo uno
+Stop non si riapre. (2) Un errore di ricezione non spegne piu' l'ascolto del PC. (3) La chiusura in ritardo della
+connessione vecchia non spegne quella nuova. (4) Il banner dice `CALIBRATE REFUSED` quando Maya rifiuta. (5) La
+voce «Latency (PC estimate)» diventa «Extra delay (not latency)».
+
+**Misurato, sulla CI (macOS, `swift test`, socket veri in loopback).** Prima della cura, `a1a356b`: dopo un guasto
+nessuna connessione nuova in 5 s; dopo un errore di ricezione 1 risposta sola in 3 s; la chiusura in ritardo lasciava
+il collegamento «idle»; il rifiuto si leggeva `LIVE` o `CONNECTED`. Dopo, `df6f7a3`: 19 test verdi su 19, app compilata.
+Guasto, errore e chiusura in ritardo sono messi a mano dai test: in loopback non capitano da soli.
+
+**Smentito.** Che le risposte si perdessero quando Maya parte dopo il telefono: quel test passava gia' prima.
+
+**Non misurato.** Niente su un iPhone vero ne' su una rete Wi-Fi che cade: quando iOS dia davvero questi errori non
+si sa. La voce rinominata e il banner non sono stati visti a video. Il mirino non e' fatto.
+
 ### v2 — Lo strumento di stress usa tutte le pose, come il ponte di Maya — 2026-12-31
 
 **Cosa.** `magicam.stress` applicava solo l'ultima posa di ogni giro (`latest()`), mentre `maya_bridge` le prende
