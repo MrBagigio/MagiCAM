@@ -1,5 +1,6 @@
 """L'abbinamento col QR nel ponte: una scelta, col codice a 6 cifre che resta il predefinito."""
 
+import subprocess
 import sys
 
 import pytest
@@ -112,39 +113,47 @@ def test_on_windows_the_file_is_not_open_to_every_user(tmp_path):
     path = tmp_path / "cfg" / "secret.key"
     secret_store.load_or_create(path)
 
-    def who_may(target) -> list[str]:
-        # Chiesto a Windows direttamente (advapi32), non a PowerShell: sulla macchina della CI `Get-Acl` tornava
-        # vuoto e la prova cadeva senza aver letto niente.
+    def who_may(target) -> set[str]:
+        # Chiesto a Windows direttamente (advapi32), voce per voce e coi SID PER INTERO. Due letture di prima erano
+        # sbagliate: `Get-Acl` sulla macchina della CI tornava vuoto, e il testo SDDL abbrevia i SID noti (LA per
+        # l'amministratore locale), cosi' l'utente della CI non si riconosceva piu'.
         import ctypes
 
         advapi = ctypes.WinDLL("advapi32", use_last_error=True)
-        dacl = 4  # DACL_SECURITY_INFORMATION
+        dacl = ctypes.c_void_p()
         sd = ctypes.c_void_p()
         advapi.GetNamedSecurityInfoW.argtypes = [ctypes.c_wchar_p, ctypes.c_int, ctypes.c_uint32] + [
             ctypes.c_void_p
         ] * 5
         advapi.GetNamedSecurityInfoW.restype = ctypes.c_uint32
-        err = advapi.GetNamedSecurityInfoW(str(target), 1, dacl, None, None, None, None, ctypes.byref(sd))
-        assert err == 0, err
-        text = ctypes.c_wchar_p()
-        convert = advapi.ConvertSecurityDescriptorToStringSecurityDescriptorW
-        convert.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_void_p]
-        convert.restype = ctypes.c_int
-        assert convert(sd, 1, dacl, ctypes.byref(text), None), ctypes.get_last_error()
-        out = text.value or ""
-        assert out.startswith("D:") and "(" in out, out[:40]
-        return [ace.rstrip(")").split(";")[-1] for ace in out.split("D:", 1)[1].split("(") if ace.startswith("A;")]
+        err = advapi.GetNamedSecurityInfoW(str(target), 1, 4, None, None, ctypes.byref(dacl), None, ctypes.byref(sd))
+        assert err == 0 and dacl.value, err
+        advapi.GetAce.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.POINTER(ctypes.c_void_p)]
+        advapi.ConvertSidToStringSidW.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p)]
+        count = ctypes.cast(dacl.value + 4, ctypes.POINTER(ctypes.c_uint16))[0]  # ACL.AceCount
+        assert count > 0
+        out = set()
+        for n in range(count):
+            ace = ctypes.c_void_p()
+            assert advapi.GetAce(dacl, n, ctypes.byref(ace))
+            assert ctypes.cast(ace.value, ctypes.POINTER(ctypes.c_ubyte))[0] == 0, "solo voci che concedono"
+            text = ctypes.c_void_p()
+            assert advapi.ConvertSidToStringSidW(ace.value + 8, ctypes.byref(text))  # dopo intestazione e maschera
+            out.add(ctypes.wstring_at(text.value))
+        return out
+
+    # chi sono io, chiesto a `whoami` e non al codice che si prova
+    me = subprocess.run(["whoami", "/user", "/fo", "csv", "/nh"], capture_output=True, text=True, timeout=60).stdout
+    me = me.strip().rsplit(",", 1)[-1].strip('"')
+    assert me.startswith("S-1-5-"), "whoami non ha dato un SID"
+    assert secret_store._process_user_sid() == me
 
     for target in (path, secret_store.renew(path) and path):  # appena creato, e dopo una chiave nuova
-        trustees = who_may(target)
-        # solo il sistema (SY), gli amministratori (BA) e UN account (S-1-5-21-...): niente tutti, utenti, app
-        accounts = {t for t in trustees if t.startswith("S-1-5-21-")}
-        assert set(trustees) - accounts <= {"SY", "BA"} and len(accounts) == 1 and trustees, trustees
+        assert who_may(target) == {"S-1-5-18", "S-1-5-32-544", me}  # sistema, amministratori, io: nessun altro
     # contrasto: un file qualunque nella stessa cartella di prova NON e' cosi' (la lettura distingue)
     plain = tmp_path / "plain.txt"
     plain.write_text("x", encoding="ascii")
-    loose = who_may(plain)
-    assert set(loose) - {t for t in loose if t.startswith("S-1-5-21-")} - {"SY", "BA"} or len(loose) != len(trustees)
+    assert who_may(plain) != {"S-1-5-18", "S-1-5-32-544", me}
 
 
 def test_the_panel_words_for_the_qr():
@@ -168,3 +177,49 @@ def test_a_packet_with_a_wrong_signature_costs_a_handful_of_checks_not_sixty_fou
     monkeypatch.setattr(signing, "open_sealed", lambda key, data: calls.append(1) or real(key, data))
     r._handle(signing.seal(bytes(32), pose(1, 1.0)), ("10.9.9.9", 1), 0.0)
     assert r.stats.bad_signature == 1 and len(calls) <= 9, len(calls)
+
+
+# --- riletto dall'altra chat ------------------------------------------------------------------------------------------
+
+
+def test_the_file_goes_to_the_process_user_whatever_the_environment_says(tmp_path, monkeypatch):
+    for name in ("LOGNAME", "USER", "LNAME", "USERNAME"):
+        monkeypatch.setenv(name, "someone_else_entirely")
+    path = tmp_path / "secret.key"
+    assert secret_store.load(path) is None
+    secret = secret_store.load_or_create(path)  # prima della cura: icacls falliva, o dava il file a un altro
+    assert secret_store.load(path) == secret
+
+
+def test_the_older_app_notice_goes_away_when_the_unsigned_packets_stop(monkeypatch, tmp_path):
+    b, r, _calls = bridge(monkeypatch)
+    b.use_qr_pairing(tmp_path / "secret.key")
+    assert not b.old_app_trying(now=0.0)
+    r._handle(pose(1, 1.0), A, 100.0)  # un pacchetto non firmato
+    assert b.old_app_trying(now=101.0)
+    assert not b.old_app_trying(now=100.0 + 30.0)  # non ne arrivano piu': l'avviso si spegne
+    r._handle(pose(2, 1.1), A, 200.0)
+    assert b.old_app_trying(now=200.5) and b.old_app_packets == 2  # il contatore resta, l'avviso segue il tempo
+    b.use_code_pairing()
+    assert not b.old_app_trying(now=200.6)
+
+
+def test_a_session_time_that_cannot_be_saved_is_said_in_the_log(tmp_path, caplog):
+    path = tmp_path / "secret.key"
+    secret = secret_store.load_or_create(path)
+    (tmp_path / "secret.key.session").mkdir()  # al posto del file c'e' una cartella: non si puo' scrivere
+    with caplog.at_level("WARNING"):
+        assert secret_store.next_session_time(path, now=1_800_000_000) == 1_800_000_000
+    assert "session" in caplog.text and "clock" in caplog.text
+    assert signing.secret_to_text(secret) not in caplog.text
+
+
+def test_a_disk_without_hard_links_still_gets_its_secret_and_never_overwrites(tmp_path, monkeypatch):
+    def no_links(src, dst):
+        raise OSError(1, "hard links are not supported here")
+
+    monkeypatch.setattr(secret_store.os, "link", no_links)
+    path = tmp_path / "secret.key"
+    first = secret_store.load_or_create(path)
+    assert secret_store.load(path) == first and [p.name for p in tmp_path.iterdir()] == ["secret.key"]
+    assert secret_store._create(path) == first  # un secondo Maya non sovrascrive nemmeno qui

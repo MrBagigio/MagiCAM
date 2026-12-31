@@ -17,7 +17,7 @@ nome del file, mai il contenuto.
 from __future__ import annotations
 
 import contextlib
-import getpass
+import logging
 import os
 import subprocess
 import sys
@@ -27,6 +27,7 @@ from pathlib import Path
 from magicam import signing
 
 FILE_NAME = "secret.key"
+log = logging.getLogger(__name__)
 
 
 class SecretError(Exception):
@@ -55,12 +56,50 @@ def load(path: Path) -> bytes | None:
         raise SecretError(f"{path.name}: not a MagiCAM key file") from None
 
 
+def _process_user_sid() -> str:
+    """Il SID dell'utente di QUESTO processo, chiesto a Windows (vale anche per gli account di dominio)."""
+    if sys.platform != "win32":
+        raise SecretError("not on Windows")
+    import ctypes
+    from ctypes import wintypes
+
+    advapi = ctypes.WinDLL("advapi32", use_last_error=True)
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.GetCurrentProcess.restype = wintypes.HANDLE
+    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel.LocalFree.argtypes = [ctypes.c_void_p]
+    advapi.OpenProcessToken.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE)]
+    advapi.GetTokenInformation.argtypes = [
+        wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD)
+    ]  # fmt: skip
+    advapi.ConvertSidToStringSidW.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p)]
+    token = wintypes.HANDLE()
+    if not advapi.OpenProcessToken(kernel.GetCurrentProcess(), 0x0008, ctypes.byref(token)):  # TOKEN_QUERY
+        raise SecretError("the user of this process could not be read")
+    try:
+        size = wintypes.DWORD()
+        advapi.GetTokenInformation(token, 1, None, 0, ctypes.byref(size))  # 1 = TokenUser: quanto e' grande
+        buf = ctypes.create_string_buffer(size.value)
+        if not advapi.GetTokenInformation(token, 1, buf, size, ctypes.byref(size)):
+            raise SecretError("the user of this process could not be read")
+        sid = ctypes.cast(buf, ctypes.POINTER(ctypes.c_void_p))[0]  # TOKEN_USER comincia col puntatore al SID
+        text = ctypes.c_void_p()
+        if not advapi.ConvertSidToStringSidW(sid, ctypes.byref(text)):
+            raise SecretError("the user of this process could not be read")
+        try:
+            return ctypes.wstring_at(text.value or 0)
+        finally:
+            kernel.LocalFree(text)
+    finally:
+        kernel.CloseHandle(token)
+
+
 def _restrict_on_windows(path: Path) -> None:
     """Solo l'utente, gli amministratori e il sistema. Se non riesce, il segreto NON si scrive."""
-    user = getpass.getuser()
-    domain = os.environ.get("USERDOMAIN")
-    who = f"{domain}\\{user}" if domain else user
-    cmd = ["icacls", str(path), "/inheritance:r", "/grant:r", f"{who}:F", "*S-1-5-18:F", "*S-1-5-32-544:F"]
+    # Il SID del processo, non un nome letto dall'ambiente. MISURATO prima della cura: con LOGNAME o USERNAME
+    # sbagliati `getpass.getuser()` dava un altro nome e icacls falliva (o dava il file a un altro).
+    who = _process_user_sid()
+    cmd = ["icacls", str(path), "/inheritance:r", "/grant:r", f"*{who}:F", "*S-1-5-18:F", "*S-1-5-32-544:F"]
     try:
         done = subprocess.run(
             cmd, capture_output=True, timeout=30, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -95,12 +134,29 @@ def _write(path: Path, secret: bytes, replace: bool = True) -> bool:
             os.link(tmp, path)  # atomica e NON sovrascrive: se un altro Maya l'ha creato intanto, fallisce
         except FileExistsError:
             return False
+        except OSError:
+            # Un disco senza collegamenti fisici (FAT, certe condivisioni). MISURATO prima della cura: il QR non si
+            # accendeva, con un «not written» che non diceva cosa fare. Si passa a un'altra via che non sovrascrive.
+            return _place_without_links(tmp, path, secret)
         return True
     except OSError as e:
         raise SecretError(f"{path.name}: not written ({type(e).__name__})") from None
     finally:
         with contextlib.suppress(OSError):
             tmp.unlink()
+
+
+def _place_without_links(tmp: Path, path: Path, secret: bytes) -> bool:
+    try:
+        if sys.platform == "win32":
+            os.rename(tmp, path)  # su Windows rinominare NON sovrascrive: fallisce se il file c'e'
+            return True
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)  # altrove: creazione esclusiva
+    except FileExistsError:
+        return False
+    with os.fdopen(fd, "w", encoding="ascii") as fh:
+        fh.write(signing.secret_to_text(secret) + "\n")
+    return True
 
 
 def load_or_create(path: Path) -> bytes:
@@ -140,9 +196,18 @@ def next_session_time(path: Path, now: float | None = None) -> int:
     with contextlib.suppress(OSError, ValueError):
         last = int(side.read_text(encoding="ascii").strip())
     value = max(int(time.time() if now is None else now), last + 1 if last else 0)
-    with contextlib.suppress(OSError):
+    tmp = side.with_name(f"{side.name}.tmp{os.getpid()}")
+    try:
         side.parent.mkdir(parents=True, exist_ok=True)
-        tmp = side.with_name(f"{side.name}.tmp{os.getpid()}")
         tmp.write_text(str(value), encoding="ascii")
         os.replace(tmp, side)
+    except OSError as e:
+        # la cura dell'orologio non c'e' piu': si dice, senza segreto
+        log.warning(
+            "%s: the session time could not be saved (%s). If the PC clock is set back, restart the app on the phone.",
+            side.name,
+            type(e).__name__,
+        )
+        with contextlib.suppress(OSError):
+            tmp.unlink()
     return value
