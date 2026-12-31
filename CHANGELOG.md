@@ -11,6 +11,13 @@ questo dispositivo, niente backup). Con la chiave l'app parla v3: saluto firmato
 secondo, pose e comandi solo dopo aver avuto il numero di sessione, e dal PC accetta solo il firmato. Senza
 chiave tutto come prima, col codice. A ogni Start una corsa nuova.
 
+Dalla rilettura, tre cure. (1) Modi diversi: se c'e' la chiave e dal PC non arriva il numero di sessione
+entro 3 s, il telefono lo scrive («No signed answer from Maya…»); il pannello ha il suo avviso. (2) Ripetuti dal
+PC: `openFresh` scarta uno stato col numero non piu' nuovo e i pezzi di un'immagine piu' vecchia, cosi' chi
+registra la rete non rimanda «REC acceso». (3) Il numero dei comandi si prende sotto lucchetto. Per (2) c'e' il
+test nel nucleo; il rosso prima della cura NON e' stato dimostrato (Swift gira solo nella CI), il contrasto
+sta nel test: la firma del ripetuto e' buona. (1) lato telefono e (3) sono solo scritti.
+
 Misurato: SOLO che compila nella CI (build non firmata) e che il nucleo passa i suoi test. NON misurato, ed e'
 tanto: la camera che legge il QR, il portachiavi, il permesso della camera, una sessione firmata vera fra
 iPhone e Maya. Niente di questo e' mai girato su un telefono ne' nel simulatore. Il codice a 6 cifre resta il

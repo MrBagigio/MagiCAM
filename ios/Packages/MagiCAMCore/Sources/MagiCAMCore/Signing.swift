@@ -151,6 +151,8 @@ public struct SignedSession {
     public private(set) var nonce = Data()
     private var keyOut = Data()
     private var keyIn = Data()
+    private var lastStatsSeq: UInt32?
+    private var newestFrameId: UInt32?
 
     public init(secret: Data, runId: UInt32) {
         self.secret = secret
@@ -172,6 +174,8 @@ public struct SignedSession {
         guard let got = Signing.unpackSession(secret: secret, data), got.runId == runId else { return false }
         if !nonce.isEmpty && Signing.nonceTime(got.nonce) <= Signing.nonceTime(nonce) { return false }
         nonce = got.nonce
+        lastStatsSeq = nil // sessione nuova del PC: i suoi contatori ripartono
+        newestFrameId = nil
         keyOut = Signing.sessionKey(secret: secret, .phoneToPC, nonce: nonce, runId: runId)
         keyIn = Signing.sessionKey(secret: secret, .pcToPhone, nonce: nonce, runId: runId)
         return true
@@ -185,5 +189,29 @@ public struct SignedSession {
     /// Un datagramma arrivato dal PC -> quello v2 che c'era dentro, o nil se non e' firmato per questa sessione.
     public func open(_ data: Data) -> Data? {
         ready ? Signing.open(key: keyIn, data) : nil
+    }
+
+    /// Come `open`, ma scarta anche i RIPETUTI: uno stato con un numero non piu' nuovo dell'ultimo, un pezzo di
+    /// un'immagine piu' vecchia della piu' nuova vista. Chi registra la rete non puo' rimandare «REC acceso».
+    public mutating func openFresh(_ data: Data) -> Data? {
+        guard let plain = open(data) else { return nil }
+        let b = Array(plain)
+        guard b.count >= 24, b[7] == 0 else { return nil }
+        func u32(_ at: Int) -> UInt32 {
+            UInt32(b[at]) | UInt32(b[at + 1]) << 8 | UInt32(b[at + 2]) << 16 | UInt32(b[at + 3]) << 24
+        }
+        switch b[6] {
+        case UInt8(MessageType.stats.rawValue):
+            let seq = u32(8)
+            if let last = lastStatsSeq, Int32(truncatingIfNeeded: seq &- last) <= 0 { return nil }
+            lastStatsSeq = seq
+        case UInt8(MessageType.frame.rawValue):
+            let id = u32(20) // i pezzi della stessa immagine hanno lo stesso numero: uguale passa, minore no
+            if let newest = newestFrameId, Int32(truncatingIfNeeded: id &- newest) < 0 { return nil }
+            newestFrameId = id
+        default:
+            return nil // dal PC arrivano solo stati e pezzi del mirino
+        }
+        return plain
     }
 }

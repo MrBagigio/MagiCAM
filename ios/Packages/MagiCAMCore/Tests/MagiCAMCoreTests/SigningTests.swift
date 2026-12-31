@@ -71,6 +71,34 @@ final class SigningTests: XCTestCase {
         XCTAssertNil(s.open(PoseEncoderTests.data("4d4743320200030002000000000000000000f83f0c000000030000000000803e05")))
     }
 
+    func testRepeatsFromThePCAreRefused() {
+        var s = SignedSession(secret: Self.secret, runId: Self.run)
+        XCTAssertTrue(s.offer(PoseEncoderTests.data(
+            "4d4743320300050001000000000000000000000001020304050607080df0feca88206c5ce0a94cb5f594515d28475278")))
+        let key = Signing.sessionKey(secret: Self.secret, .pcToPhone, nonce: Self.nonce, runId: Self.run)
+        func stats(_ seq: UInt32, flags: UInt8) -> Data {
+            Signing.seal(key: key, PoseEncoder.encode(StatsMessage(
+                seq: seq, tSensor: 1, received: 0, lost: 0, latencyMs: 0, flags: StatsFlags(rawValue: flags))))
+        }
+        func chunk(_ frameId: UInt32, _ index: UInt16) -> Data {
+            Signing.seal(key: key, PoseEncoder.encode(FrameChunk(
+                seq: 1, tSensor: 1, frameId: frameId, index: index, count: 2, totalLength: 2, width: 4, height: 4,
+                payload: Data([7]))))
+        }
+        let recording = stats(5, flags: 1)
+        XCTAssertNotNil(s.openFresh(recording))
+        XCTAssertNotNil(s.openFresh(stats(6, flags: 0)))
+        XCTAssertNil(s.openFresh(recording)) // quello di prima, rimandato: lo stato di adesso non torna indietro
+        XCTAssertNotNil(s.open(recording)) // contrasto: la firma e' buona, e' il ripetuto che lo ferma
+        XCTAssertNil(s.openFresh(stats(6, flags: 1)))
+        XCTAssertNotNil(s.openFresh(stats(7, flags: 0)))
+        XCTAssertNotNil(s.openFresh(chunk(10, 0)))
+        XCTAssertNotNil(s.openFresh(chunk(10, 1))) // l'altro pezzo della stessa immagine
+        XCTAssertNotNil(s.openFresh(chunk(11, 0)))
+        XCTAssertNil(s.openFresh(chunk(10, 0))) // un'immagine piu' vecchia
+        XCTAssertNotNil(s.openFresh(stats(8, flags: 0))) // i due contatori non si disturbano
+    }
+
     func testASessionForAnotherRunOrAnotherSecretOrAlteredIsRefused() {
         let session = PoseEncoderTests.data(
             "4d4743320300050001000000000000000000000001020304050607080df0feca88206c5ce0a94cb5f594515d28475278")

@@ -44,6 +44,12 @@ final class ARSessionManager: NSObject, ObservableObject, ARSessionDelegate {
     /// La firma per questa corsa: saluto, numero di sessione, chiavi. Toccata da piu' code: sempre sotto `signLock`.
     private var signed: SignedSession?
     private let signLock = NSLock()
+    /// I comandi partono da piu' code (lo schermo, il saluto del collegamento): il numero si prende sotto lucchetto,
+    /// perche' con la firma un numero gia' usato e' un ripetuto e il comando si perderebbe.
+    private let seqLock = NSLock()
+    private var signedSince: TimeInterval = 0
+    /// C'e' la chiave ma il PC non ha mai risposto col numero di sessione: di solito Maya e' su «6-digit code».
+    @Published var keyUnanswered = false
 
     private let session = ARSession()
     private let link = UDPLink()
@@ -94,6 +100,7 @@ final class ARSessionManager: NSObject, ObservableObject, ARSessionDelegate {
         signLock.lock()
         // una corsa nuova a ogni Start: chiavi nuove, e il PC riparte a contare i ripetuti
         signed = secret.map { SignedSession(secret: $0, runId: UInt32.random(in: 1...UInt32.max)) }
+        signedSince = ProcessInfo.processInfo.systemUptime
         signLock.unlock()
         connecting(link)
         let config = ARWorldTrackingConfiguration()
@@ -153,8 +160,7 @@ final class ARSessionManager: NSObject, ObservableObject, ARSessionDelegate {
         let session = signed
         signLock.unlock()
         guard let session = session else { return commandData(.ping) }
-        commandSeq &+= 1
-        return session.hello(seq: commandSeq, tSensor: ProcessInfo.processInfo.systemUptime)
+        return session.hello(seq: nextCommandSeq(), tSensor: ProcessInfo.processInfo.systemUptime)
     }
 
     /// Manda un datagramma: com'e' senza chiave, firmato con la chiave. Senza numero di sessione non parte.
@@ -182,15 +188,21 @@ final class ARSessionManager: NSObject, ObservableObject, ARSessionDelegate {
             signLock.unlock()
             return
         }
-        let plain = signed?.open(data)
+        let plain = signed?.openFresh(data) // firmato E non ripetuto
         signLock.unlock()
         if let plain = plain { handleIncoming(plain) }
     }
 
-    private func commandData(_ command: CommandCode, value: Float = 0) -> Data {
+    private func nextCommandSeq() -> UInt32 {
+        seqLock.lock()
+        defer { seqLock.unlock() }
         commandSeq &+= 1
+        return commandSeq
+    }
+
+    private func commandData(_ command: CommandCode, value: Float = 0) -> Data {
         let m = CommandMessage(
-            seq: commandSeq,
+            seq: nextCommandSeq(),
             tSensor: ProcessInfo.processInfo.systemUptime,
             command: command,
             token: token,
@@ -236,7 +248,12 @@ final class ARSessionManager: NSObject, ObservableObject, ARSessionDelegate {
             let sent = poseSeq
             let age = ProcessInfo.processInfo.systemUptime - lastStatsUptime
             let frameAge = ProcessInfo.processInfo.systemUptime - lastFrameUptime
+            signLock.lock()
+            let waiting = signed.map { !$0.ready } ?? false
+            signLock.unlock()
+            let unanswered = waiting && ProcessInfo.processInfo.systemUptime - signedSince > 3
             DispatchQueue.main.async {
+                self.keyUnanswered = unanswered
                 self.framesSent = sent
                 self.statsAge = age
                 self.viewfinderAge = frameAge

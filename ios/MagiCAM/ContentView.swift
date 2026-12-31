@@ -329,6 +329,12 @@ struct ContentView: View {
             } else {
                 row("From the PC", manager.isRunning ? "no reply (freeze/rec shown = requested, not confirmed)" : "—")
             }
+            if manager.isRunning && manager.keyUnanswered {
+                Text("No signed answer from Maya. This phone uses a QR key: choose QR key in the MagiCAM panel, "
+                    + "or remove the key here to pair by code.")
+                    .font(.footnote)
+                    .foregroundColor(.orange)
+            }
             if let n = manager.notice {
                 Text(n).font(.footnote).foregroundColor(.orange)
             }
