@@ -39,6 +39,11 @@ final class ARSessionManager: NSObject, ObservableObject, ARSessionDelegate {
 
     /// Token di pairing (F4.1). 0 = nessuno; il PC puo' rifiutare i comandi senza token.
     var token: UInt32 = 0
+    /// La chiave della firma (v3), dal portachiavi. nil = protocollo di prima, col codice. Si legge a Start.
+    var secret: Data?
+    /// La firma per questa corsa: saluto, numero di sessione, chiavi. Toccata da piu' code: sempre sotto `signLock`.
+    private var signed: SignedSession?
+    private let signLock = NSLock()
 
     private let session = ARSession()
     private let link = UDPLink()
@@ -59,12 +64,12 @@ final class ARSessionManager: NSObject, ObservableObject, ARSessionDelegate {
             DispatchQueue.main.async { self?.linkState = st }
         }
         link.onReceive = { [weak self] data in
-            self?.handleIncoming(data)
+            self?.handleFromLink(data)
         }
         // Il PING col codice parte quando la connessione e' PRONTA, e prima di ogni posa: mandato subito dopo
         // `connect` veniva scartato (link non pronto) e le prime pose arrivavano «non abbinate» (31 il 2026-10-16).
         link.greeting = { [weak self] in
-            self?.commandData(.ping) ?? Data()
+            self?.helloData() ?? Data()
         }
         NotificationCenter.default.addObserver(
             forName: ProcessInfo.thermalStateDidChangeNotification, object: nil, queue: .main
@@ -86,6 +91,10 @@ final class ARSessionManager: NSObject, ObservableObject, ARSessionDelegate {
     private func start(connecting: (UDPLink) -> Void) {
         poseSeq = 0
         framesSinceLastPing = 0
+        signLock.lock()
+        // una corsa nuova a ogni Start: chiavi nuove, e il PC riparte a contare i ripetuti
+        signed = secret.map { SignedSession(secret: $0, runId: UInt32.random(in: 1...UInt32.max)) }
+        signLock.unlock()
         connecting(link)
         let config = ARWorldTrackingConfiguration()
         config.worldAlignment = .gravity
@@ -131,7 +140,51 @@ final class ARSessionManager: NSObject, ObservableObject, ARSessionDelegate {
     // MARK: - comandi
 
     func send(_ command: CommandCode, value: Float = 0) {
-        link.send(commandData(command, value: value))
+        if command == .ping {
+            link.send(helloData()) // con la firma il PING e' il saluto, e il PC risponde col numero di sessione
+        } else {
+            transmit(commandData(command, value: value))
+        }
+    }
+
+    /// Il PING: col codice se non c'e' una chiave, firmato con la chiave fissa se c'e'.
+    private func helloData() -> Data {
+        signLock.lock()
+        let session = signed
+        signLock.unlock()
+        guard let session = session else { return commandData(.ping) }
+        commandSeq &+= 1
+        return session.hello(seq: commandSeq, tSensor: ProcessInfo.processInfo.systemUptime)
+    }
+
+    /// Manda un datagramma: com'e' senza chiave, firmato con la chiave. Senza numero di sessione non parte.
+    private func transmit(_ plain: Data) {
+        signLock.lock()
+        let session = signed
+        signLock.unlock()
+        guard let session = session else {
+            link.send(plain)
+            return
+        }
+        if let sealed = session.seal(plain) { link.send(sealed) }
+    }
+
+    /// Cio' che arriva dal PC: con la chiave si accetta solo il firmato di questa sessione.
+    private func handleFromLink(_ data: Data) {
+        signLock.lock()
+        guard signed != nil else {
+            signLock.unlock()
+            handleIncoming(data)
+            return
+        }
+        if Signing.isSession(data) {
+            _ = signed?.offer(data)
+            signLock.unlock()
+            return
+        }
+        let plain = signed?.open(data)
+        signLock.unlock()
+        if let plain = plain { handleIncoming(plain) }
     }
 
     private func commandData(_ command: CommandCode, value: Float = 0) -> Data {
@@ -168,7 +221,7 @@ final class ARSessionManager: NSObject, ObservableObject, ARSessionDelegate {
             exposureOffset: camera.exposureOffset
         )
         poseSeq &+= 1
-        link.send(PoseEncoder.encode(message))
+        transmit(PoseEncoder.encode(message))
 
         // PING col codice ogni secondo: e' cosi' che il PC abbina questo telefono (F4.1) e tiene vivo l'abbinamento
         framesSinceLastPing += 1

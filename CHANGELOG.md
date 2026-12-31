@@ -3,6 +3,19 @@
 Una voce per commit che cambia comportamento, in testa: cosa, perche', cosa e' stato misurato, cosa resta aperto.
 «Misurato» vuol dire eseguito, con il numero in `docs/MISURE.md`; altrimenti la voce dice «scritto, non misurato».
 
+### v3 — Firma: l'app iOS prende la chiave dal QR e firma — 2026-12-31
+
+Nell'app, nella sezione Connection e solo a sessione ferma: «Scan the QR from the Maya panel» (la camera si
+apre mentre ARKit e' fermo), oppure i 26 caratteri a mano, e «Remove». La chiave sta nel portachiavi (solo
+questo dispositivo, niente backup). Con la chiave l'app parla v3: saluto firmato al collegamento e ogni
+secondo, pose e comandi solo dopo aver avuto il numero di sessione, e dal PC accetta solo il firmato. Senza
+chiave tutto come prima, col codice. A ogni Start una corsa nuova.
+
+Misurato: SOLO che compila nella CI (build non firmata) e che il nucleo passa i suoi test. NON misurato, ed e'
+tanto: la camera che legge il QR, il portachiavi, il permesso della camera, una sessione firmata vera fra
+iPhone e Maya. Niente di questo e' mai girato su un telefono ne' nel simulatore. Il codice a 6 cifre resta il
+predefinito nel pannello per questo.
+
 ### v3 — Firma: il nucleo in Swift, con gli stessi vettori di Python — 2026-12-31
 
 `MagiCAMCore/Signing.swift`: HMAC-SHA256 di CryptoKit, chiavi dei due versi, firma e verifica a tempo costante,

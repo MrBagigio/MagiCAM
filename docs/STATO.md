@@ -86,9 +86,10 @@ NON misurato, e va scritto cosi' ovunque:
 15. Firma dei messaggi (v3), utente: «Sì, col QR» (31/12). Sul PC c'e' tutto, provato fuori da Maya: libreria,
     ricevitore, telefono finto, segreto (`secret_store.py`), QR (`qr.py`, letto da OpenCV nella CI), scelta nel
     pannello «6-digit code / QR key» col codice predefinito, «Show QR», «New key», avviso «app vecchia».
-    MANCA l'app iOS (camera per il QR con ARKit fermo, 26 caratteri a mano, portachiavi, CryptoKit, vettori
-    uguali a Python): finche' manca, «QR key» lascia fuori ogni telefono. Non misurato: il pannello in Maya,
-    il QR letto da un iPhone. Limite che resta: due telefoni con lo stesso QR non si distinguono.
+    L'app iOS e' SCRITTA (QR con ARKit fermo, 26 caratteri a mano, portachiavi, CryptoKit coi vettori di
+    Python) ma di suo e' provato solo il nucleo e che compila: QR letto dalla camera, portachiavi e una
+    sessione firmata vera non sono mai girati. PRIMA di consigliare «QR key»: una prova su un iPhone vero.
+    Non misurato: il pannello in Maya. Limite che resta: due telefoni con lo stesso QR non si distinguono.
     Il formato sta in `docs/PROTOCOL.md`.
 
 ## Limiti da rispettare

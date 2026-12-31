@@ -11,6 +11,10 @@ struct ContentView: View {
     @AppStorage("magicam.host") private var host = "192.168.1.100"
     @AppStorage("magicam.port") private var port = 9000
     @AppStorage("magicam.token") private var tokenText = ""
+    @State private var hasKey = KeyStore.load() != nil
+    @State private var scanning = false
+    @State private var keyText = ""
+    @State private var keyNote = ""
     @AppStorage("magicam.scale") private var scale = 1.0
     @AppStorage("magicam.viewfinder") private var viewfinderOn = true
     @AppStorage("magicam.frameFormat") private var frameFormat = FrameFormat.full.rawValue
@@ -117,6 +121,56 @@ struct ContentView: View {
 
     // MARK: - sezioni
 
+    /// La chiave della firma: dal QR del pannello, o i 26 caratteri a mano. Solo a sessione ferma.
+    @ViewBuilder private var keyRows: some View {
+        HStack {
+            Text(hasKey ? "QR key: set (messages are signed)" : "QR key: none (pairing by code)")
+                .font(.footnote)
+            Spacer()
+            if hasKey {
+                Button("Remove", role: .destructive) {
+                    KeyStore.remove()
+                    hasKey = false
+                    keyNote = ""
+                }
+                .buttonStyle(.borderless)
+            }
+        }
+        .disabled(manager.isRunning)
+        Button("Scan the QR from the Maya panel") { scanning = true }
+            .disabled(manager.isRunning)
+            .sheet(isPresented: $scanning) {
+                QRScannerView { secret in
+                    scanning = false
+                    useKey(secret)
+                }
+            }
+        HStack {
+            TextField("or type the 26-character key", text: $keyText)
+                .textInputAutocapitalization(.characters)
+                .disableAutocorrection(true)
+            Button("Use") {
+                if let secret = Signing.secret(fromText: keyText) {
+                    useKey(secret)
+                } else {
+                    keyNote = "Not a MagiCAM key: 26 letters and digits, as shown under the QR."
+                }
+            }
+            .buttonStyle(.borderless)
+            .disabled(keyText.isEmpty)
+        }
+        .disabled(manager.isRunning)
+        if !keyNote.isEmpty {
+            Text(keyNote).font(.footnote).foregroundColor(.secondary)
+        }
+    }
+
+    private func useKey(_ secret: Data) {
+        hasKey = KeyStore.save(secret)
+        keyText = "" // la chiave non resta scritta sullo schermo
+        keyNote = hasKey ? "Key saved on this iPhone." : "The key could not be saved."
+    }
+
     private var connectionSection: some View {
         Section("Connection") {
             TextField("Host (IP address of the PC running Maya)", text: $host)
@@ -130,6 +184,7 @@ struct ContentView: View {
             TextField("Code shown on the MagiCAM panel (empty = none)", text: $tokenText)
                 .keyboardType(.numberPad)
                 .disabled(manager.isRunning)
+            keyRows
             if !browser.found.isEmpty {
                 Picker("PCs found (Bonjour)", selection: $browser.selected) {
                     Text("— type the IP —").tag(Optional<String>.none)
@@ -147,6 +202,7 @@ struct ContentView: View {
                     manager.stop()
                 } else {
                     manager.token = UInt32(tokenText.trimmingCharacters(in: .whitespaces)) ?? 0
+                    manager.secret = KeyStore.load() // nil = col codice, come prima
                     frozenRequested = false
                     recordingRequested = false
                     if let pc = browser.selectedService {

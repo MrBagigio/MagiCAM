@@ -38,7 +38,7 @@ targets:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
-        NSCameraUsageDescription: MagiCAM uses the camera for AR tracking and sends the phone's pose to Maya.
+        NSCameraUsageDescription: MagiCAM uses the camera for AR tracking, sends the phone's pose to Maya, and reads the pairing QR shown by the Maya panel.
         NSLocalNetworkUsageDescription: MagiCAM sends the camera pose to the computer running Maya on the local network.
         NSBonjourServices: [_magicam._udp]
         ITSAppUsesNonExemptEncryption: false
