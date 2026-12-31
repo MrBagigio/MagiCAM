@@ -22,6 +22,7 @@ import time
 from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -32,6 +33,7 @@ from magicam.protocol import Command, CommandMessage, PoseMessage, StatsFlag, St
 from magicam.receiver import Receiver
 from magicam.session import Hold, Session
 from magicam.takes import (
+    JOURNAL_SUFFIX,
     Keyframe,
     Take,
     TakeLibrary,
@@ -219,6 +221,13 @@ class MayaCameraBridge:
                 "it during playback. Use a camera with no keyframes (New button); takes go onto cameras of their own."
             )
         self.fault = None
+        self.recovered_takes: list[Path] = []
+        try:  # riprese interrotte da un Maya morto: diventano take prima di cominciare
+            self.recovered_takes = self.take_library().recover_unfinished()
+            for path in self.recovered_takes:
+                log.warning("recovered an unfinished take: %s", path)
+        except Exception:
+            log.exception("recovering unfinished takes")
         # MISURATO (F1.1-E, Maya 2026): la lista di xform -matrix e' in cm INTERNI qualunque sia l'unita' della
         # scena (-t invece e' in unita' della UI). Il banco a metri lo aveva mostrato: camera mossa di 1/100.
         self._unit = INTERNAL_UNITS_PER_METER
@@ -495,7 +504,13 @@ class MayaCameraBridge:
         self.last_error = None
         if self.rec_plays_timeline:
             self._begin_playback()
-        self.recorder.start(name, frame=float(cmds.currentTime(q=True)))
+        stamp = datetime.now().strftime("take_%Y%m%d_%H%M%S")
+        journal = None
+        try:  # la take si scrive mentre si gira: se Maya muore, al prossimo Start si ritrova
+            journal = self.take_library().folder / f"{name or stamp}{JOURNAL_SUFFIX}"
+        except Exception:
+            log.exception("take journal")
+        self.recorder.start(name or stamp, frame=float(cmds.currentTime(q=True)), journal=journal)
         log.info("take '%s': recording from frame %s", self.recorder.name, self.recorder.rec_frame)
 
     def stop_take(self, bake: bool | None = None) -> Path:
@@ -528,6 +543,7 @@ class MayaCameraBridge:
             log.exception("timecode of take '%s'", take.name)
         path = self.take_library().save(take)
         self.unsaved_take = None
+        self.recorder.discard_journal()
         self.last_take_path = path
         log.info("take '%s': %d samples, %.2f s -> %s", take.name, len(take.samples), take.duration, path)
         if self.auto_bake if bake is None else bake:

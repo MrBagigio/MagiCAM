@@ -59,3 +59,11 @@ uguale a cio' che il telefono finto ha mandato. Pulito 10 s: 600 ricevute, 0 per
 buchi; riordino 10%: scartate = scambiate, ultima posa la piu' recente; rete giu' 2 s: 120 e 120; app riaperta
 tre volte: 120 ricevute, 0 scartate; codice sbagliato: 0 ricevute; codice cambiato in corsa: 54 e 54; due
 telefoni: 0 scambi di camera. Simulato: non e' una misura col telefono.
+
+## Robustezza, primo gruppo (2026-12-31)
+
+Stesso PC, Python 3.10, senza Maya. Diario della take: 5,5 microsecondi per posa contro 2,1 senza (36.000 pose,
+migliore di tre), 4,2 MiB per 10 minuti a 60 Hz; al massimo 30 campioni persi se il processo muore. Fuzz: 20.000
+datagrammi su `unpack` e 20.000 sul ricevitore, 0 errori interni. Un'ora simulata (216.000 pose, giro dei 32 bit,
+una posa persa sul giro): 1 persa contata, 0 riordinate, memoria cresciuta meno di 1 MB negli ultimi 54 minuti.
+Coda delle pose: 2000 senza tick, 976 buttate e contate. Non misurato: tutto questo con Maya vero e con un iPhone.

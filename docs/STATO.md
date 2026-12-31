@@ -8,7 +8,7 @@ Com'e' adesso, non com'e' andata: la storia sta nel `CHANGELOG.md` (ultime voci 
 - Ramo di lavoro `punto1/english-ui-install-compat`, worktree `MagiCAM-punto1` accanto alla cartella principale.
 - Su GitHub (`master`, ramo predefinito, repo pubblico con licenza MIT) ci sono i blocchi 1, 2 e 4, compresa la
   correzione del drop-frame. Il mirino e' scritto e provato fuori da Maya (31/12): manca la prova in Maya e su un iPhone.
-- La CI su GitHub e' ripartita il 30/12 dopo ore in coda (causa non nota). Python: 369 test verdi su Linux e Windows,
+- La CI su GitHub e' ripartita il 30/12 dopo ore in coda (causa non nota). Python: 369 test verdi su Linux e Windows fino a `61d101f`; col primo gruppo di robustezza 385 in locale, piu' 2 sul file USD che girano solo nella CI;
   3.10 e 3.11. iOS: verde su `772cbac`, col mirino: test Swift e build non firmata dell'app (rosso su `00fefe5` per un vettore
   sbagliato nel test, vedi CHANGELOG).
 
@@ -64,6 +64,14 @@ NON misurato, e va scritto cosi' ovunque:
 7. Il testo della candidatura a Claude for Open Source non e' stato confrontato col README da questa chat.
 8. Nella cartella principale del repo, ramo `publish/mit-license-readme`, restano modifiche non committate di
    un'altra chat, gia' riportate qui: non toccarle, non ripulirle. Decide l'utente che farne.
+
+9. Robustezza, primo gruppo (31/12): chiusi 3, 5, 6, 11; smentiti 4 e 8; il 2 (IP falsificato che blocca il
+   telefono vero) e' dimostrato e resta aperto fino alla firma dei messaggi. Dettaglio nel CHANGELOG.
+10. Approvati dall'utente il 31/12 e NON cominciati: 1 cifratura e firma dei messaggi; 7 ripresa dell'app dopo
+    una chiamata o il blocco schermo; 9 Wi-Fi realistico; 10 app nel simulatore iOS con schermate; 12 telefono
+    finto con Maya vero (usa Maya sul PC: serve il si' dell'utente per quella corsa); 13 obiettivi dal telefono;
+    14 ciak e buona/scarta; 15 rivedere la take; 16 formato e margini nel mirino; 17 fuoco e diaframma.
+11. `unread_dropped` e `jumps` si contano ma non si vedono nel pannello ne' sul telefono.
 
 ## Limiti da rispettare
 

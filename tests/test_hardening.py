@@ -1,0 +1,231 @@
+"""Sospetti nati leggendo il codice (2026-12-31), ognuno col suo test: rosso prima della cura, o smentito.
+
+5 take persa se Maya muore a meta' · 2 freno ai codici e IP falsificato · 3 valori assurdi nelle pose ·
+4 fuzz · 8 un'ora di ripresa e giro del seq · 6 pose buttate in silenzio se Maya resta fermo.
+"""
+
+import contextlib
+import random
+import tracemalloc
+
+import pytest
+from linkhelp import A, B, bridge, command, pose
+
+from magicam import maya_bridge, protocol, receiver, takes
+from magicam.math3d import Transform
+from magicam.protocol import Command, PoseMessage, ProtocolError, TrackingReason, TrackingState
+from magicam.receiver import GUESS_BURST, RECENT_MAXLEN, Receiver
+from magicam.takes import TakeLibrary, TakeRecorder, load_take
+
+HERE = Transform((0.0, 1.6, 0.0), (0.0, 0.0, 0.0, 1.0))
+
+
+def msg(seq: int, t: float, x: float = 0.0, focal: float = 1500.0) -> PoseMessage:
+    return PoseMessage(seq, t, TrackingState.NORMAL, TrackingReason.NONE, (x, 0.0, 0.0), HERE.quat, focal, 1920, 1440)
+
+
+# --- 5: la take sopravvive a Maya che muore -------------------------------------------------------------------------
+
+
+def record(n: int, journal) -> TakeRecorder:
+    rec = TakeRecorder()
+    rec.start("shot", frame=101.0, journal=journal)
+    for i in range(n):
+        rec.add(msg(i, 10.0 + i / 60.0, x=0.01 * i), Transform((0.01 * i, 1.6, 0.0), HERE.quat))
+    return rec
+
+
+def test_a_take_cut_short_is_recovered_from_its_journal(tmp_path):
+    journal = tmp_path / ("shot" + takes.JOURNAL_SUFFIX)
+    rec = record(100, journal)  # nessuno stop: Maya e' morto qui
+    take = takes.recover_journal(journal)
+    assert take is not None and take.name == "shot" and take.metadata["recovered"] is True
+    assert 100 - takes.JOURNAL_FLUSH_EVERY <= len(take.samples) <= 100  # al massimo mezzo secondo perso
+    assert take.samples[50].camera.pos[0] == pytest.approx(0.5) and take.metadata["rec_frame"] == 101.0
+    # una riga scritta a meta' non butta via le altre
+    n = len(take.samples)
+    with journal.open("a", encoding="utf-8") as fh:
+        fh.write("[12.0, 0.1, 1.6")
+    again = takes.recover_journal(journal)
+    assert again is not None and len(again.samples) == n
+    assert rec.recording
+
+
+def test_the_library_turns_leftover_journals_into_takes_once(tmp_path):
+    record(100, tmp_path / ("shot" + takes.JOURNAL_SUFFIX))
+    lib = TakeLibrary(tmp_path)
+    saved = lib.recover_unfinished()
+    assert len(saved) == 1 and len(load_take(saved[0]).samples) >= 70
+    assert lib.recover_unfinished() == [] and list(tmp_path.glob("*" + takes.JOURNAL_SUFFIX)) == []
+
+
+def test_a_take_that_ends_well_leaves_no_journal_and_none_is_written_unasked(tmp_path):
+    journal = tmp_path / ("shot" + takes.JOURNAL_SUFFIX)
+    rec = record(10, journal)
+    assert journal.exists()
+    assert len(rec.stop().samples) == 10
+    rec.discard_journal()
+    assert not journal.exists()
+    record(10, None)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_the_bridge_journals_while_recording_and_cleans_up_after_saving(monkeypatch, tmp_path):
+    b, r, _calls = bridge(monkeypatch)
+    cmds = maya_bridge._cmds()
+    cmds.file = lambda *a, **k: ""
+    cmds.currentUnit = lambda *a, **k: "film"
+    monkeypatch.setattr(b, "take_library", lambda: TakeLibrary(tmp_path))
+    monkeypatch.setattr(b, "bake_take", lambda *a, **k: 0)
+    b.rec_plays_timeline = False
+    r._handle(pose(0, 1.0), A, 0.0)
+    b.tick()
+    b.handle_command(Command.CALIBRATE)
+    b.handle_command(Command.REC_START)
+    for i in range(1, 91):
+        r._handle(pose(i, 1.0 + i / 60.0), A, i / 60.0)
+        b.tick()
+    journals = list(tmp_path.glob("*" + takes.JOURNAL_SUFFIX))
+    assert len(journals) == 1 and takes.recover_journal(journals[0]) is not None
+    b.handle_command(Command.REC_STOP)
+    assert b.fault is None and b.last_error is None
+    assert list(tmp_path.glob("*" + takes.JOURNAL_SUFFIX)) == []
+    assert len(load_take(b.last_take_path).samples) == 90
+
+
+# --- 2: freno ai codici e IP falsificato ----------------------------------------------------------------------------
+
+
+def test_known_limit_a_forged_ip_can_keep_the_real_phone_from_pairing():
+    """NON e' una cura: e' il limite, scritto come test perche' non passi per risolto.
+
+    Chi manda codici sbagliati con l'IP del telefono esaurisce i tentativi di quell'IP, e in piena raffica non
+    passa nemmeno il codice giusto. Lasciarlo passare riaprirebbe la prova dei codici a raffica (test E). Senza
+    firma dei messaggi le due cose non stanno insieme: rimandato alla cifratura (punto 1)."""
+    r = Receiver(port=0, host="127.0.0.1")
+    r.expected_token = 123456
+    forged = (A[0], 40000)  # stesso IP del telefono, un'altra porta
+    for i in range(GUESS_BURST + 5):
+        r._handle(command(Command.PING, 100000 + i), forged, 0.0)
+    r._handle(command(Command.PING, 123456), A, 0.0)
+    r._handle(pose(1, 1.0), A, 0.01)
+    assert r.stats.received == 0 and r.stats.throttled >= 1
+    # contrasto: da un altro IP lo stesso codice giusto passa
+    r._handle(command(Command.PING, 123456), B, 0.0)
+    r._handle(pose(1, 1.0), B, 0.01)
+    assert r.stats.received == 1
+
+
+# --- 3: valori assurdi ----------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [msg(1, 1.0, x=1e9), msg(1, 1.0, x=-2000.0), msg(1, 1.0, focal=-5.0), msg(1, 1.0, focal=1e9), msg(1, -1.0)],
+)
+def test_a_pose_with_absurd_values_is_refused(bad):
+    with pytest.raises(ProtocolError):
+        protocol.unpack(protocol.pack_pose(bad))
+
+
+def test_ordinary_values_still_pass():
+    for ok in (msg(1, 1.0, x=999.0), msg(1, 0.0, focal=0.0), msg(1, 1e7, focal=20000.0)):
+        assert protocol.unpack(protocol.pack_pose(ok)) is not None
+
+
+def test_an_impossible_jump_is_counted_but_the_camera_follows():
+    r = Receiver(port=0, host="127.0.0.1")
+    r._handle(protocol.pack_pose(msg(1, 1.0, x=0.0)), A, 0.0)
+    r._handle(protocol.pack_pose(msg(2, 1.0 + 1 / 60, x=0.01)), A, 0.02)
+    assert r.stats.jumps == 0  # 1 cm in un sessantesimo: una mano
+    r._handle(protocol.pack_pose(msg(3, 1.0 + 2 / 60, x=5.0)), A, 0.04)
+    assert r.stats.jumps == 1  # 5 m in un sessantesimo: ARKit che si e' riposizionato, non una mano
+    assert r.stats.received == 3  # non si scarta: e' la sessione a decidere se riancorare
+
+
+# --- 4: fuzz --------------------------------------------------------------------------------------------------------
+
+
+def fuzz_datagrams(n: int, seed: int) -> list[bytes]:
+    rng = random.Random(seed)
+    good = [
+        protocol.pack_pose(msg(5, 2.0)),
+        command(Command.SCALE_SET, 0, 2.0),
+        protocol.pack_stats(protocol.StatsMessage(1, 1.0, 10, 0, 0.0, 3)),
+        protocol.pack_frame_chunk(protocol.FrameChunk(1, 1.0, 1, 0, 1, 4, 16, 9, b"abcd")),
+    ]
+    out = []
+    for _ in range(n):
+        kind = rng.randrange(4)
+        base = bytearray(rng.choice(good))
+        if kind == 0:
+            out.append(rng.randbytes(rng.randrange(0, 200)))
+        elif kind == 1:
+            for _ in range(rng.randrange(1, 4)):
+                base[rng.randrange(len(base))] ^= 1 << rng.randrange(8)
+            out.append(bytes(base))
+        elif kind == 2:
+            out.append(bytes(base[: rng.randrange(len(base) + 1)]))
+        else:
+            out.append(bytes(base) + rng.randbytes(rng.randrange(1, 40)))
+    return out
+
+
+def test_fuzz_unpack_only_ever_refuses_politely():
+    for data in fuzz_datagrams(20000, seed=1):
+        with contextlib.suppress(ProtocolError):  # qualunque altra eccezione fa fallire il test
+            protocol.unpack(data)
+
+
+def test_fuzz_the_receiver_keeps_running_and_counting():
+    r = Receiver(port=0, host="127.0.0.1")
+    grams = fuzz_datagrams(20000, seed=2)
+    for i, data in enumerate(grams):
+        r._handle(data, A if i % 2 else B, i * 0.001)
+    st = r.stats
+    assert st.internal_errors == 0
+    assert st.rejected > 10000 and st.rejected + st.received + st.commands <= len(grams)
+    # dopo tutto questo una posa buona entra ancora
+    before = st.received
+    r._handle(protocol.pack_pose(msg(10_000_000, 1e6)), A, 100.0)
+    assert r.stats.received == before + 1
+
+
+# --- 8 e 6: un'ora di ripresa -----------------------------------------------------------------------------------------
+
+
+def test_an_hour_of_poses_across_the_32_bit_wrap_counts_right_and_does_not_grow():
+    r = Receiver(port=0, host="127.0.0.1")
+    n = 60 * 60 * 60
+    start = 2**32 - n // 2  # il contatore del telefono fa il giro a meta' ripresa
+    tracemalloc.start()
+    grew_from = 0
+    for i in range(n):
+        seq = (start + i) & 0xFFFFFFFF
+        if seq == 0xFFFFFFFF:
+            continue  # una posa persa proprio sul giro: il buco va contato 1, non 4 miliardi e non 0
+        data = protocol.pack_pose(msg(seq, 100.0 + i / 60.0))
+        r._handle(data, A, i / 60.0)
+        if i % 4 == 3:
+            r.drain_recent()  # Maya che applica, anche a singhiozzo
+        if i == n // 10:
+            grew_from = tracemalloc.get_traced_memory()[0]
+    grown = tracemalloc.get_traced_memory()[0] - grew_from
+    tracemalloc.stop()
+    st = r.stats
+    assert (st.received, st.lost, st.reordered, st.restarts) == (n - 1, 1, 0, 0)
+    assert st.unread_dropped == 0
+    assert grown < 1_000_000, f"memory grew by {grown} bytes over the last 54 minutes"
+
+
+def test_poses_dropped_because_maya_stood_still_are_counted():
+    r = Receiver(port=0, host="127.0.0.1")
+    for i in range(2000):  # 33 s senza che il tick le prenda: una finestra modale aperta in Maya
+        r._handle(pose(i, 1.0 + i / 60.0), A, i / 60.0)
+    assert len(r.drain_recent()) == RECENT_MAXLEN
+    assert r.stats.unread_dropped == 2000 - RECENT_MAXLEN
+    # contrasto: prese in tempo non se ne butta nessuna
+    for i in range(2000, 2500):
+        r._handle(pose(i, 1.0 + i / 60.0), A, i / 60.0)
+    assert len(r.drain_recent()) == 500 and r.stats.unread_dropped == 2000 - RECENT_MAXLEN
+    assert receiver.RECENT_MAXLEN == 1024

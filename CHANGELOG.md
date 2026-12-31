@@ -3,6 +3,40 @@
 Una voce per commit che cambia comportamento, in testa: cosa, perche', cosa e' stato misurato, cosa resta aperto.
 «Misurato» vuol dire eseguito, con il numero in `docs/MISURE.md`; altrimenti la voce dice «scritto, non misurato».
 
+### v2 — Robustezza, primo gruppo: sei sospetti messi alla prova — 2026-12-31
+
+Sospetti nati leggendo il codice. Per ognuno il test prima (`tests/test_hardening.py`), poi la cura o «smentito».
+
+- **5, take persa se Maya muore a meta': dimostrato e curato.** La take stava solo in memoria fino allo stop. Ora
+  si scrive mentre si gira in un diario accanto alle take (`<nome>.magicam.rec`, una riga per campione, passato al
+  sistema ogni 30 campioni); allo stop riuscito il diario si cancella, al prossimo Start un diario rimasto diventa
+  una take con `recovered: true`. Si perde al massimo mezzo secondo. Costo misurato su questo PC: 5,5 contro 2,1
+  microsecondi per posa (36.000 pose, la migliore di tre corse); 10 minuti di ripresa sono 4,2 MiB.
+- **2, freno ai codici e IP falsificato: dimostrato, NON curato.** Dieci codici sbagliati con l'IP del telefono e
+  il codice giusto dal telefono vero non passa. Lasciarlo passare in piena raffica riapre la prova dei codici a
+  raffica (test E). Senza firma dei messaggi le due cose non stanno insieme: il test resta come limite scritto,
+  la cura va con la cifratura (punto 1).
+- **3, valori assurdi: dimostrato e curato.** Una posa a 1e9 metri, una focale negativa o di 1e9, un tempo
+  negativo passavano `unpack`. Ora: posizione entro 1000 m, focale fra 0 e 100.000 px, tempo non negativo. Il salto
+  fra due pose (oltre 50 m/s) si conta in `stats.jumps` e non si scarta: e' la sessione che decide.
+- **4, fuzz: smentito.** 20.000 datagrammi a seme fisso (casuali, bit girati, troncati, allungati) su `unpack` e
+  20.000 sul ricevitore: solo rifiuti puliti, nessun errore interno, e dopo una posa buona entra ancora. Il test sa
+  cadere: tolto il controllo di lunghezza della posa, 2 falliti.
+- **8, un'ora di ripresa: smentito, con una correzione al test.** 216.000 pose col contatore che fa il giro dei 32
+  bit a meta': nessuna persa, memoria ferma. La prima versione del test non vedeva la maschera a 32 bit (mutante
+  sopravvissuto); ora perde apposta la posa sul giro e pretende 1 persa: senza maschera cade.
+- **6, pose buttate in silenzio: dimostrato e curato.** 2000 pose senza tick: 976 sparivano senza che niente lo
+  dicesse. Ora si contano in `stats.unread_dropped` e il registro avvisa. Il pannello non lo mostra ancora.
+- **11, USD aperto con un lettore vero:** `tests/test_usd_reader.py` apre il file con usd-core e confronta
+  posizione, direzione, focale, unita' e fotogrammi. Gira solo nella CI, che installa usd-core per i test; sul PC si
+  salta. Non e' una dipendenza di `magicam/`.
+
+pytest locale: 385 verdi, 2 saltati (USD). Non misurato: il diario con Maya vero che muore; il recupero all'avvio
+in Maya; la corrente che salta (il diario passa i dati al sistema, non forza il disco).
+
+**Aperto.** `unread_dropped` e `jumps` non si vedono nel pannello ne' sul telefono. I limiti nuovi non sono
+replicati nell'app (che le pose le manda, non le legge).
+
 ### v2 — Telefono finto: il protocollo intero senza iPhone — 2026-12-31
 
 **Cosa.** `magicam/fake_phone.py`, profilo «iPhone 13 Pro»: si abbina col codice, manda pose con focale e misura

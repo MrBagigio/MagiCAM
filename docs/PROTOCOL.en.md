@@ -32,6 +32,9 @@ UDP, binary, little-endian. One datagram is one message. Protocol version: **2**
 
 Rejected and counted: wrong magic or version, wrong length, NaN or infinity, quaternion norm outside 0.99–1.01.
 
+Limits on receive (2026-12-31): position within 1000 m per axis, focal length between 0 and 100000 px,
+`t_sensor` not negative. Outside these the pose is rejected, like a non-finite number.
+
 ## 2 — command (either direction), 30 bytes
 
 | offset | field | type | notes |

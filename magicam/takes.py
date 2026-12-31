@@ -15,6 +15,7 @@ MISURATO prima della cura: Rec a 1, testina a 100 durante la take, Stop -> chiav
 
 from __future__ import annotations
 
+import contextlib
 import functools
 import json
 import logging
@@ -29,6 +30,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from itertools import pairwise
 from pathlib import Path
+from typing import TextIO
 
 from magicam import PROTOCOL_VERSION, __version__, timecode
 from magicam.math3d import Transform, quat_slerp, quat_to_euler_xyz_deg, vec_lerp
@@ -83,6 +85,37 @@ class Take:
 # --- registrazione -----------------------------------------------------------------------------------------------
 
 
+JOURNAL_SUFFIX = ".magicam.rec"  # la take mentre si gira: una riga per campione
+JOURNAL_FLUSH_EVERY = 30  # campioni fra due scritture: mezzo secondo a 60 Hz
+
+
+def recover_journal(path: Path) -> Take | None:
+    """La take rimasta in un diario (Maya morto a meta' ripresa). Una riga rotta in fondo si ignora."""
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+        head = json.loads(lines[0])
+    except (OSError, IndexError, json.JSONDecodeError):
+        return None
+    if not isinstance(head, dict) or head.get("magicam_journal") != 1:
+        return None
+    samples: list[Sample] = []
+    for line in lines[1:]:
+        try:
+            smp = _row_to_sample(json.loads(line))
+        except (json.JSONDecodeError, TakeError, TypeError, ValueError):
+            break  # scritta a meta': quello che c'era prima e' buono
+        if samples and smp.t <= samples[-1].t:
+            break
+        samples.append(smp)
+    if not samples:
+        return None
+    meta = {"recovered": True, "samples": len(samples), "rec_frame": head.get("rec_frame")}
+    for key in ("scene_fps", "created", "magicam_version"):
+        if key in head:
+            meta[key] = head[key]
+    return Take(str(head.get("name") or path.name[: -len(JOURNAL_SUFFIX)]), tuple(samples), meta)
+
+
 class TakeRecorder:
     """Accumula campioni mentre `recording` e' vero. `add` va chiamato a ogni posa applicata (dal tick del bridge)."""
 
@@ -94,8 +127,13 @@ class TakeRecorder:
         self._last_t: float | None = None
         self._skipped_no_camera = 0
         self.rec_frame: float | None = None
+        self.journal_path: Path | None = None
+        self._journal: TextIO | None = None
+        self._unflushed = 0
 
-    def start(self, name: str, frame: float | None = None) -> None:
+    def start(
+        self, name: str, frame: float | None = None, journal: Path | None = None, extra: dict[str, object] | None = None
+    ) -> None:
         """`frame` = fotogramma di Maya al Rec: da li' partono le chiavi se la timeline non scorre."""
         if self.recording:
             raise RuntimeError("a take is already being recorded")
@@ -105,6 +143,7 @@ class TakeRecorder:
         self._skipped_no_camera = 0
         self.rec_frame = frame
         self.recording = True
+        self._open_journal(journal, extra or {})
 
     def add(self, msg: PoseMessage, camera: Transform | None, frame: float | None = None) -> None:
         """camera=None vuol dire «la camera non si e' mossa» (hold): si registra l'ultima posa applicata.
@@ -133,11 +172,54 @@ class TakeRecorder:
                 frame,
             )
         )
+        if self._journal is not None:
+            try:
+                self._journal.write(json.dumps(_sample_to_row(self._samples[-1])) + "\n")
+                self._unflushed += 1
+                if self._unflushed >= JOURNAL_FLUSH_EVERY:
+                    self._journal.flush()  # al sistema, non al disco: regge Maya che muore, non la corrente
+                    self._unflushed = 0
+            except OSError as e:
+                log.warning("take journal stopped (%s): recording in memory only", e)
+                self._close_journal()
+
+    def _open_journal(self, path: Path | None, extra: dict[str, object]) -> None:
+        """Il diario: la take scritta mentre si gira. MISURATO prima della cura: stava solo in memoria fino allo
+        stop, e con Maya morto a meta' era persa. Se non si puo' aprire si gira lo stesso, senza."""
+        self._close_journal()
+        self.journal_path = None
+        if path is None:
+            return
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            self._journal = path.open("w", encoding="utf-8")
+            head = {"magicam_journal": 1, "name": self.name, "rec_frame": self.rec_frame, **extra}
+            self._journal.write(json.dumps(head) + "\n")
+            self._journal.flush()
+            self.journal_path = path
+        except OSError as e:
+            log.warning("take journal not written (%s): recording in memory only", e)
+            self._journal = None
+
+    def _close_journal(self) -> None:
+        if self._journal is not None:
+            with contextlib.suppress(OSError):
+                self._journal.close()
+            self._journal = None
+
+    def discard_journal(self) -> None:
+        """Da chiamare DOPO che la take e' stata salvata: il diario non serve piu'."""
+        self._close_journal()
+        if self.journal_path is not None:
+            with contextlib.suppress(OSError):
+                self.journal_path.unlink()
+            self.journal_path = None
 
     def stop(self, metadata: dict[str, object] | None = None) -> Take:
         if not self.recording:
             raise RuntimeError("no take is being recorded")
         self.recording = False
+        self._close_journal()
         meta: dict[str, object] = {
             "created": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "magicam_version": __version__,
@@ -384,6 +466,9 @@ def load_take(path: Path) -> Take:
     return Take(str(doc.get("name", path.stem)), samples, meta)
 
 
+_Paths = list[Path]  # dentro TakeLibrary `list` e' un metodo
+
+
 class TakeLibrary:
     """La cartella delle take accanto alla scena. Niente si cancella: `discard` sposta in `_cestino/`."""
 
@@ -394,6 +479,21 @@ class TakeLibrary:
         if not self.folder.is_dir():
             return []
         return sorted(p for p in self.folder.iterdir() if p.name.endswith(TAKE_SUFFIX) and p.is_file())
+
+    def recover_unfinished(self, skip: Path | None = None) -> _Paths:
+        """Trasforma in take i diari rimasti da una ripresa interrotta. `skip`: il diario della ripresa in corso."""
+        saved: _Paths = []
+        if not self.folder.is_dir():
+            return saved
+        for journal in sorted(self.folder.glob(f"*{JOURNAL_SUFFIX}")):
+            if skip is not None and journal == skip:
+                continue
+            take = recover_journal(journal)
+            if take is not None:
+                saved.append(self.save(take))
+            with contextlib.suppress(OSError):
+                journal.unlink()
+        return saved
 
     def save(self, take: Take) -> Path:
         return save_take(take, take_path(self.folder, take.name))

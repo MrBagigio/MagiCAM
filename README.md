@@ -108,6 +108,9 @@ If no poses arrive, check that the firewall allows incoming UDP on port 9000 and
   iPhone yet**: only its rules are tested, outside Maya. It is off until you tick *Viewfinder on the phone* in
   the panel, a viewport must be looking through the camera, and the image is small and a few times a second.
 - Only one phone moves the camera at a time. A second one takes over after the first has been silent for 3 seconds.
+- Someone who forges the phone's address and keeps sending wrong codes can keep the real phone from pairing.
+- A take is written next to the others while it is recorded; if Maya dies, the next Start turns what was
+  written into a take (at most half a second is lost). Not yet tried with a real Maya crash.
 - Poses travel unencrypted, and the limit on wrong pairing codes is per IP address, so someone who forges addresses
   on your network can get around it. Use it on a network you trust.
 - The figure the app labels *Extra delay (not latency)* is how much later the last pose arrived than the most punctual

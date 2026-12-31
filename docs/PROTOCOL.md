@@ -31,6 +31,9 @@ cambia i vettori in TUTTI E DUE i test, nello stesso commit.
 Il ricevitore **rifiuta** (eccezione tipizzata, conteggiata): magic o versione diversi, lunghezza diversa, NaN/inf,
 quaternione con norma fuori da [0.99, 1.01]. Non c'e' matrice: un quaternione non puo' portare taglio ne' scala.
 
+Limiti alla ricezione (2026-12-31): posizione entro 1000 m per asse, focale fra 0 e 100000 px, `t_sensor` non
+negativo. Fuori da questi la posa e' rifiutata, come un numero non finito.
+
 ## Pairing (F4.1)
 
 Le pose NON portano il token (62 byte restano 62). Il PC mostra un codice a 6 cifre; il telefono lo manda nel

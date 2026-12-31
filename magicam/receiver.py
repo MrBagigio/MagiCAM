@@ -15,6 +15,7 @@ Orologio: `time.perf_counter()`, non `time.monotonic()` (su Windows ha un passo 
 from __future__ import annotations
 
 import logging
+import math
 import select
 import socket
 import threading
@@ -35,6 +36,7 @@ LATENCY_WINDOW = 120  # campioni (~2 s a 60 Hz) per stimare l'offset fra orologi
 STALE_AFTER_S = 0.5  # senza pacchetti per piu' di cosi' lo stato e' «perso»
 PAIR_TTL_S = 3.0  # un abbinamento vale per cosi' tanto dopo l'ultimo PING col codice giusto O l'ultima posa
 RECENT_MAXLEN = 1024  # pose accettate in attesa del tick (~17 s a 60 Hz): la take le vuole TUTTE
+JUMP_SPEED_M_S = 50.0  # oltre, fra due pose vicine, non e' una mano: ARKit si e' riposizionato
 GUESS_BURST = 5  # codici sbagliati che un indirizzo puo' mandare di fila prima del freno
 GUESS_REFILL_S = 2.0  # poi un tentativo ogni cosi' tanto (1 milione di codici: ~23 giorni per provarli tutti)
 GUESS_TABLE_MAX = 256  # indirizzi ricordati dal freno
@@ -53,6 +55,8 @@ class Stats:
     other_sender: int = 0  # pose di un secondo telefono mentre il primo trasmette: scartate
     throttled: int = 0  # comandi non guardati perche' quell'indirizzo ha sbagliato troppi codici di fila
     takeovers: int = 0  # il telefono attivo e' cambiato (app riaperta su un'altra porta, o primo telefono zitto)
+    jumps: int = 0  # pose a piu' di JUMP_SPEED_M_S dalla precedente: contate, non scartate
+    unread_dropped: int = 0  # pose buttate perche' nessuno le ha prese in tempo (Maya fermo oltre ~17 s)
     internal_errors: int = 0  # eccezioni mentre si trattava un pacchetto: contate, il thread continua
     conn_resets: int = 0  # Windows: risposte a una porta chiusa tornate come errore al recvfrom (ignorate)
     restarts: int = 0  # il telefono e' ripartito da capo (seq indietro, tempo del sensore avanti o lungo silenzio)
@@ -417,6 +421,16 @@ class Receiver:
         st.last_recv_mono = now
         st.note_latency(msg.t_sensor, now)
         with self._lock:
+            prev = self._latest[0] if self._latest is not None else None
+            if prev is not None and 0.0 < msg.t_sensor - prev.t_sensor < 1.0:
+                moved = math.dist(msg.pos, prev.pos)
+                if moved / (msg.t_sensor - prev.t_sensor) > JUMP_SPEED_M_S:
+                    st.jumps += 1  # si conta e basta: e' la sessione che decide se riancorare
+            if len(self._recent) == RECENT_MAXLEN:
+                # MISURATO prima della cura: 2000 pose senza tick, 976 sparite senza che niente lo dicesse
+                if st.unread_dropped == 0 or st.unread_dropped % RECENT_MAXLEN == 0:
+                    log.warning("Maya is not applying poses: the oldest are being dropped (the take will miss them)")
+                st.unread_dropped += 1
             self._latest = (msg, now)
             self._recent.append(msg)
             self._last_sender = addr

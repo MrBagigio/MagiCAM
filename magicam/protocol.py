@@ -30,6 +30,10 @@ FRAME_CHUNK_SIZE = 1200  # byte d'immagine per datagramma: 1236 in tutto, sotto 
 FRAME_MAX_CHUNKS = 128  # 153600 byte: un'immagine piu' grande non e' un mirino
 
 QUAT_NORM_TOLERANCE = 0.01
+# Limiti di buon senso: un numero finito non basta. MISURATO prima della cura (tests/test_hardening.py): una
+# posa a 1e9 metri, una focale negativa o un tempo negativo passavano e arrivavano alla camera di Maya.
+POS_LIMIT_M = 1000.0  # il mondo di ARKit e' una stanza, un teatro di posa: un chilometro e' gia' un errore
+FOCAL_PX_LIMIT = 100000.0  # la larghezza dell'immagine e' un u16: una focale cosi' non esiste
 
 
 class ProtocolError(ValueError):
@@ -197,6 +201,12 @@ def unpack(data: bytes) -> Message:
         _finite("quat", qx, qy, qz, qw)
         _finite("focal_px", focal)
         _finite("exposure_offset", ev)
+        if max(abs(px), abs(py), abs(pz)) > POS_LIMIT_M:
+            raise ProtocolError(f"pos: beyond {POS_LIMIT_M:g} m")
+        if not 0.0 <= focal <= FOCAL_PX_LIMIT:
+            raise ProtocolError(f"focal_px: {focal!r}")
+        if t_sensor < 0.0:
+            raise ProtocolError(f"t_sensor: {t_sensor!r}")
         norm = math.sqrt(qx * qx + qy * qy + qz * qz + qw * qw)
         if abs(norm - 1.0) > QUAT_NORM_TOLERANCE:
             raise ProtocolError(f"quat: norm {norm:.4f} outside 1±{QUAT_NORM_TOLERANCE}")

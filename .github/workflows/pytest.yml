@@ -23,7 +23,11 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - run: python -m pip install -e ".[dev]"
+      # solo per i test: il file USD si apre col lettore di Pixar. Non e' una dipendenza di magicam/.
+      - run: python -m pip install usd-core
       - run: ruff check .
       - run: ruff format --check .
       - run: mypy
       - run: pytest
+        env:
+          MAGICAM_REQUIRE_USD: "1"
