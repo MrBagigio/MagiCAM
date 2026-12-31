@@ -199,6 +199,12 @@ final class ScreensTests: XCTestCase {
         tapButton("Stop")
         // la chiave di nuovo, per la sessione firmata
         let again = app.textFields["or type the 26-character key"]
+        // Il campo e' una riga del modulo: fuori schermo non esiste. In due giri su tre non c'era entro 5 s, la chiave
+        // non veniva rimessa e la parte firmata falliva senza che la prova dicesse perche'. Ora ci si arriva.
+        for step in 0..<36 where !(again.exists && again.isHittable) {
+            scrollForm(down: step < 12)
+        }
+        XCTAssertTrue(again.exists, "manca il campo dei 26 caratteri per rimettere la chiave")
         if again.waitForExistence(timeout: 5) {
             again.tap()
             again.typeText(env("MAGICAM_FAKE_KEY"))

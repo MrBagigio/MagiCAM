@@ -3,7 +3,7 @@
 Una voce per commit che cambia comportamento, in testa: cosa, perche', cosa e' stato misurato, cosa resta aperto.
 «Misurato» vuol dire eseguito, con il numero in `docs/MISURE.md`; altrimenti la voce dice «scritto, non misurato».
 
-### v3 — App: la vista da regia in orizzontale, e gli avvisi di ARKit — in attesa dell'esito della CI
+### v3 — App: la vista da regia in orizzontale, e gli avvisi di ARKit — 2026-12-31
 
 Col telefono in orizzontale l'app diventa la vista da regia: l'immagine di Maya grande quanto lo schermo permette,
 con le bande del formato e il margine, e sopra solo REC, Calibrate, Freeze, obiettivi, stato e avvisi; i comandi ai
@@ -24,6 +24,15 @@ Maya, e non distingue i due orizzontali.
 Non misurato: ARKit (nel simulatore non gira: la luce della prova e' finta), un iPhone vero, i pollici veri, la
 Dynamic Island vera, il costo della decodifica. Aperto: una richiesta che Maya rifiuta resta in attesa, e se poi
 Maya smette di rispondere torna a vedersi «asked». Prossima: la memoria della stanza (ARWorldMap), non cominciata.
+
+ESITO letto su 0588ba0: build, nucleo Swift e Python verdi; lavoro `simulator` ROSSO. La prova in orizzontale
+(`testZDirectorLandscape`) e' passata, e le sue 8 schermate sono state guardate una per una: vista ferma, Settings,
+collegata con immagine e bande, REC confermato, Freeze confermato, «ROTATED» dopo la rotazione (e non prima), poca luce
+senza Maya con «REC ASKED» e «Freeze asked», poi «STOP ASKED» e «Release asked». Rossa la prova di prima
+(`testScreens`), nella parte firmata, in due giri su tre: la prova non ritrovava il campo della chiave (riga fuori
+schermo), non rimetteva la chiave e l'app parlava senza firma. E' un difetto della prova; la cura (arrivare al
+campo scorrendo) e' nel commit dopo, la cui CI NON e' stata letta. Visto e non curato: con «ROTATED» il banner in
+verticale resta verde «LIVE»; in orizzontale i bottoni coprono i bordi dell'immagine.
 
 ### v3 — Mirino piu' fluido e grande, e l'orizzonte dritto — 2026-12-31
 
