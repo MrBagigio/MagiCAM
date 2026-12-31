@@ -111,3 +111,39 @@ def test_the_bridge_names_takes_from_the_slate_and_marks_the_last_one(monkeypatc
     b.slate_scene = "12A"
     b.start_take("pickup")
     assert b.recorder.name == "pickup"
+
+
+def test_the_next_number_does_not_load_the_takes_and_counts_what_cannot_be_read(tmp_path, monkeypatch):
+    from magicam import takes as takes_mod
+
+    lib = TakeLibrary(tmp_path)
+    lib.save(take(slate_name("12A", 1), "12A", 1))
+    (tmp_path / "12A_T002.magicam.json").write_text("{ broken", encoding="utf-8")  # una take che non si legge
+    (tmp_path / "12A_T003.magicam.rec").write_text("{ a journal left by a crash", encoding="utf-8")
+    lib.discard(lib.save(take(slate_name("12A", 4), "12A", 4)))  # finita nel cestino: il numero resta preso
+    lib.save(take(slate_name("12AB", 9), "12AB", 9))  # un'altra scena che comincia uguale non conta
+
+    def no_loading(path):
+        raise AssertionError(f"the take {path.name} was loaded just to count")
+
+    monkeypatch.setattr(takes_mod, "load_take", no_loading)
+    assert next_take_number(lib, "12A") == 5
+    assert next_take_number(lib, "12AB") == 10 and next_take_number(lib, "7") == 1
+
+
+def test_a_take_recovered_from_the_journal_keeps_scene_and_number(tmp_path):
+    from magicam.protocol import PoseMessage, TrackingReason, TrackingState
+    from magicam.takes import JOURNAL_SUFFIX, TakeRecorder, recover_journal
+
+    journal = tmp_path / ("12A_T003" + JOURNAL_SUFFIX)
+    rec = TakeRecorder()
+    rec.start("12A_T003", frame=1.0, journal=journal, extra={"scene": "12A", "take_number": 3})
+    for i in range(40):
+        pose = PoseMessage(
+            i, 10.0 + i / 60.0, TrackingState.NORMAL, TrackingReason.NONE, HERE.pos, HERE.quat, 1500.0, 1920, 1440
+        )
+        rec.add(pose, HERE)
+    rec.abandon_for_test()
+    got = recover_journal(journal)
+    assert got is not None and (got.metadata.get("scene"), got.metadata.get("take_number")) == ("12A", 3)
+    assert got.metadata.get("recovered") is True and len(got.samples) >= 30

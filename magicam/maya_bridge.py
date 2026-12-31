@@ -525,7 +525,8 @@ class MayaCameraBridge:
             journal = self.take_library().folder / f"{name or stamp}{JOURNAL_SUFFIX}"
         except Exception:
             log.exception("take journal")
-        self.recorder.start(name or stamp, frame=float(cmds.currentTime(q=True)), journal=journal)
+        slate = {"scene": self._slate[0], "take_number": self._slate[1]} if self._slate else None
+        self.recorder.start(name or stamp, frame=float(cmds.currentTime(q=True)), journal=journal, extra=slate)
         log.info("take '%s': recording from frame %s", self.recorder.name, self.recorder.rec_frame)
 
     def stop_take(self, bake: bool | None = None) -> Path:

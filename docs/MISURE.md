@@ -75,3 +75,6 @@ del file USD sono stati eseguiti con usd-core.
 
 Ritorno da una chiamata (2026-12-31, sul PC, simulato): salto della camera 0 m senza comandi; con un Recenter
 mandato 10 pose dopo, 10 cm indietro. Su iPhone: non misurato.
+
+Numero di take del ciak (2026-12-31, PC, fuori da Maya, 20 take da 36000 campioni = 10 minuti, 3,4 MiB l'una):
+caricando le take 3,80 s (una corsa); dai nomi dei file 0,09 ms (migliore di tre). In Maya non misurato.

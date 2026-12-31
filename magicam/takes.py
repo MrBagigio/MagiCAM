@@ -115,7 +115,8 @@ def recover_journal(path: Path) -> Take | None:
     if not samples:
         return None
     meta = {"recovered": True, "samples": len(samples), "rec_frame": head.get("rec_frame")}
-    for key in ("scene_fps", "created", "magicam_version"):
+    # scena e numero del ciak compresi: senza, il numero di una take recuperata si poteva riusare
+    for key in ("scene_fps", "created", "magicam_version", "scene", "take_number"):
         if key in head:
             meta[key] = head[key]
     return Take(str(head.get("name") or path.name[: -len(JOURNAL_SUFFIX)]), tuple(samples), meta)
@@ -759,6 +760,22 @@ def slate_name(scene: str, number: int) -> str:
 
 
 def next_take_number(library: TakeLibrary, scene: str) -> int:
-    """Il numero dopo l'ultimo gia' usato per questa scena (anche da take scartate: un numero non si riusa)."""
-    used = [e.take_number for e in library.entries() if e.scene == scene]
-    return max(used, default=0) + 1
+    """Il numero dopo l'ultimo gia' usato per questa scena: un numero non si riusa.
+
+    Si legge dai NOMI dei file (`12A_T003...`), senza aprirli: take buone, scartate, finite nel cestino, che non
+    si leggono, e diari rimasti da un crash contano tutti. MISURATO prima della cura: caricando le take, con 20
+    take da 10 minuti (3,4 MiB l'una) il REC aspettava 3,8 s sul thread di Maya."""
+    prefix = slate_name(scene, 0)[:-3]  # "12A_T"
+    number = re.compile(
+        re.escape(prefix) + r"(\d+)(?:_\d+)?(?:" + re.escape(TAKE_SUFFIX) + "|" + re.escape(JOURNAL_SUFFIX) + ")$"
+    )
+    used = [0]
+    for folder in (library.folder, library.folder / CESTINO):
+        try:
+            names = [entry.name for entry in os.scandir(folder)]
+        except OSError:
+            continue
+        if folder.name == CESTINO:  # nel cestino il nome ha davanti l'ora dello scarto: `1767200000_12A_T004...`
+            names = [re.sub(r"^\d+_", "", name, count=1) for name in names]
+        used += [int(m.group(1)) for m in map(number.match, names) if m]
+    return max(used) + 1
