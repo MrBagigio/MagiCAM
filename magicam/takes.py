@@ -26,7 +26,7 @@ import shutil
 import sys
 import time
 from bisect import bisect_right
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from itertools import pairwise
@@ -36,10 +36,12 @@ from typing import TextIO
 from magicam import PROTOCOL_VERSION, __version__, timecode
 from magicam.math3d import Transform, quat_slerp, quat_to_euler_xyz_deg, vec_lerp
 from magicam.protocol import PoseMessage
+from magicam.solver import TakeSolver
 
 log = logging.getLogger("magicam.takes")
 
-TAKE_FORMAT = 2  # 2: campo `frame` (fotogramma di Maya) in coda al campione; il formato 1 si legge ancora
+# 2: campo `frame` (fotogramma di Maya) in coda al campione. 3: la camera prima del filtro, per il solver.
+TAKE_FORMAT = 3
 TAKE_SUFFIX = ".magicam.json"
 CESTINO = "_cestino"
 
@@ -58,6 +60,9 @@ class Sample:
     image_h: int = 0
     tracking_ok: bool = True
     frame: float | None = None  # fotogramma di Maya al tick che ha applicato questa posa (solo l'ultima del tick)
+    raw: Transform | None = None  # la camera PRIMA del filtro; None = camera ferma, filtro spento o take vecchia
+    segment: int = 0  # cambia a ogni ripartenza della sessione
+    cut: bool = False  # questo campione comincia con un taglio voluto (Recenter)
 
 
 @dataclass(frozen=True, slots=True)
@@ -183,7 +188,15 @@ class TakeRecorder:
         self.recording = True
         self._open_journal(journal, extra or {})
 
-    def add(self, msg: PoseMessage, camera: Transform | None, frame: float | None = None) -> None:
+    def add(
+        self,
+        msg: PoseMessage,
+        camera: Transform | None,
+        frame: float | None = None,
+        raw: Transform | None = None,
+        segment: int = 0,
+        cut: bool = False,
+    ) -> None:
         """camera=None vuol dire «la camera non si e' mossa» (hold): si registra l'ultima posa applicata.
 
         `frame`: il fotogramma di Maya mostrato quando questa posa e' stata applicata (il bridge lo passa solo
@@ -208,6 +221,9 @@ class TakeRecorder:
                 msg.image_h,
                 msg.tracking_ok,
                 frame,
+                raw,
+                segment,
+                cut,
             )
         )
         if self._journal is not None:
@@ -304,7 +320,16 @@ class TakeRecorder:
 # --- ricampionamento ---------------------------------------------------------------------------------------------
 
 
-def resample(take: Take, fps: float, start_frame: int = 1) -> list[Keyframe]:
+PoseAt = Callable[[float], Transform]
+
+
+def solver_for(take: Take) -> PoseAt | None:
+    """Il solver della take, o None se non ha le pose prima del filtro (take vecchia, filtro spento)."""
+    solver = TakeSolver(take.samples)
+    return solver if solver.useful else None
+
+
+def resample(take: Take, fps: float, start_frame: int = 1, pose: PoseAt | None = None) -> list[Keyframe]:
     """Una chiave per fotogramma, da t0 a t0+durata, interpolando per TEMPO (lerp posizione, slerp rotazione).
 
     Numero di chiavi = floor(durata*fps) + 1: 600 campioni a 60 Hz (9,983 s) su 24 fps -> 240 chiavi.
@@ -319,17 +344,22 @@ def resample(take: Take, fps: float, start_frame: int = 1) -> list[Keyframe]:
     times = [x.t for x in s]
     t0 = times[0]
     n = math.floor(take.duration * fps + 1e-9) + 1
-    return [_key_at(s, times, start_frame + k, t0 + k / fps, t0) for k in range(n)]
+    return [_key_at(s, times, start_frame + k, t0 + k / fps, t0, pose) for k in range(n)]
 
 
-def _key_at(s: Sequence[Sample], times: Sequence[float], frame: int, t: float, t0: float) -> Keyframe:
-    """La posa della camera al tempo `t` del sensore: lerp della posizione, slerp della rotazione."""
+def _key_at(
+    s: Sequence[Sample], times: Sequence[float], frame: int, t: float, t0: float, pose: PoseAt | None = None
+) -> Keyframe:
+    """La posa della camera al tempo `t` del sensore: dal solver, o lerp della posizione e slerp della rotazione."""
     i = bisect_right(times, t) - 1
     i = max(0, min(i, len(s) - 2))
     a, b = s[i], s[i + 1]
     span = b.t - a.t
     u = 0.0 if span <= 0 else max(0.0, min(1.0, (t - a.t) / span))
-    cam = Transform(vec_lerp(a.camera.pos, b.camera.pos, u), quat_slerp(a.camera.quat, b.camera.quat, u))
+    if pose is not None:
+        cam = pose(t)
+    else:
+        cam = Transform(vec_lerp(a.camera.pos, b.camera.pos, u), quat_slerp(a.camera.quat, b.camera.quat, u))
     focal = a.focal_px + (b.focal_px - a.focal_px) * u
     return Keyframe(frame, t - t0, cam, focal)
 
@@ -382,7 +412,7 @@ def steady_anchors(anchors: Sequence[tuple[float, float]]) -> list[tuple[float, 
     return out
 
 
-def resample_timeline(take: Take, anchors: Sequence[tuple[float, float]]) -> list[Keyframe]:
+def resample_timeline(take: Take, anchors: Sequence[tuple[float, float]], pose: PoseAt | None = None) -> list[Keyframe]:
     """Una chiave per OGNI fotogramma intero che la timeline ha attraversato, con la posa di quando era a video.
 
     Un fotogramma saltato dal playback prende il tempo interpolato fra i due vicini visti."""
@@ -400,15 +430,16 @@ def resample_timeline(take: Take, anchors: Sequence[tuple[float, float]]) -> lis
         df = fs[j + 1] - fs[j]
         u = 0.0 if df <= 0 else (frame - fs[j]) / df
         t = ts[j] + (ts[j + 1] - ts[j]) * u
-        keys.append(_key_at(s, times, frame, t, s[0].t))
+        keys.append(_key_at(s, times, frame, t, s[0].t, pose))
     return keys
 
 
-def keys_for_take(take: Take, fps: float, fallback_start: int) -> tuple[list[Keyframe], str]:
+def keys_for_take(take: Take, fps: float, fallback_start: int, refine: bool = True) -> tuple[list[Keyframe], str]:
     """Le chiavi di una take e come sono state messe: «timeline» (fotogrammi visti) o «tempo» (dal Rec, agli fps).
 
     Senza timeline che scorre, la prima chiave e' il fotogramma al Rec (`metadata.rec_frame`); `fallback_start`
-    solo per le take vecchie che non lo hanno."""
+    solo per le take vecchie che non lo hanno. `refine`: la camera dal solver; falso = quella vista dal vivo."""
+    pose = solver_for(take) if refine else None
     anchors = timeline_anchors(take)
     rec = take.metadata.get("rec_frame")
     if anchors:
@@ -420,9 +451,9 @@ def keys_for_take(take: Take, fps: float, fallback_start: int) -> tuple[list[Key
         starts = isinstance(rec, (int, float)) and 0 < first_seen[0] - rec <= 2
         if isinstance(rec, (int, float)) and starts and take.samples[0].t < anchors[0][1]:
             anchors = [(float(rec), take.samples[0].t), *anchors]
-        return resample_timeline(take, anchors), "timeline"
+        return resample_timeline(take, anchors, pose), "timeline"
     start = round(float(rec)) if isinstance(rec, (int, float)) else fallback_start
-    return resample(take, fps, start), "tempo"
+    return resample(take, fps, start, pose), "tempo"
 
 
 _FPS_NAMES = {
@@ -452,7 +483,7 @@ def stamp_timecode(take: Take, fps: float, drop: bool, fallback_start: int) -> d
 
     Sono i fotogrammi della timeline di Maya (o dal Rec, se la timeline era ferma), NON un timecode di set.
     Torna None, senza scrivere niente, se la take e' vuota o gli fps non hanno un timecode standard."""
-    keys, mode = keys_for_take(take, fps, fallback_start)
+    keys, mode = keys_for_take(take, fps, fallback_start, refine=False)  # qui servono solo i fotogrammi
     if not keys:
         return None
     try:
@@ -492,13 +523,23 @@ def _sample_to_row(s: Sample) -> list[object]:
         s.image_h,
         s.tracking_ok,
         s.frame,
+        None if s.raw is None else [*s.raw.pos, *s.raw.quat],
+        s.segment,
+        s.cut,
     ]
 
 
 def _row_to_sample(row: Sequence[object]) -> Sample:
-    if len(row) not in (19, 20):
-        raise TakeError(f"sample with {len(row)} fields, expected 19 (format 1) or 20")
+    if len(row) not in (19, 20, 23):
+        raise TakeError(f"sample with {len(row)} fields, expected 19 (format 1), 20 (format 2) or 23")
     f = [float(x) for x in row[:16]]  # type: ignore[arg-type]
+    raw = None
+    if len(row) == 23 and row[20] is not None:
+        r = [float(x) for x in row[20]]  # type: ignore[attr-defined]
+        if len(r) != 7:
+            raise TakeError(f"raw camera with {len(r)} numbers, expected 7")
+        f += r
+        raw = Transform((r[0], r[1], r[2]), (r[3], r[4], r[5], r[6]))
     for v in f:
         if math.isnan(v) or math.isinf(v):
             raise TakeError("sample with a non-finite value")
@@ -511,6 +552,9 @@ def _row_to_sample(row: Sequence[object]) -> Sample:
         int(row[17]),  # type: ignore[call-overload]
         bool(row[18]),
         None if len(row) == 19 or row[19] is None else float(row[19]),  # type: ignore[arg-type]
+        raw,
+        int(row[21]) if len(row) == 23 else 0,  # type: ignore[call-overload]
+        bool(row[22]) if len(row) == 23 else False,
     )
 
 
@@ -548,7 +592,7 @@ def load_take(path: Path) -> Take:
             doc = json.load(fh)
     except (OSError, json.JSONDecodeError) as e:
         raise TakeError(f"{path.name}: {e}") from e
-    if not isinstance(doc, dict) or doc.get("magicam_take") not in (1, TAKE_FORMAT):
+    if not isinstance(doc, dict) or doc.get("magicam_take") not in range(1, TAKE_FORMAT + 1):
         raise TakeError(f"{path.name}: not a MagiCAM take (formats 1-{TAKE_FORMAT})")
     rows = doc.get("samples")
     if not isinstance(rows, list):

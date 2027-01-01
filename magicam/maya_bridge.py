@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Any
 
 from magicam import protocol, qr, secret_store, signing
+from magicam.blackbox import BlackBox, new_path
 from magicam.discovery import Advertiser
 from magicam.math3d import Transform, from_maya_matrix, to_maya_matrix
 from magicam.protocol import Command, CommandMessage, PoseMessage, StatsFlag, StatsMessage
@@ -45,6 +46,7 @@ from magicam.takes import (
     next_take_number,
     resample,
     slate_name,
+    solver_for,
     stamp_timecode,
 )
 from magicam.viewfinder import MAX_IMAGE_BYTES, Shot, Viewfinder
@@ -196,6 +198,8 @@ class MayaCameraBridge:
         self.recorder = TakeRecorder()
         self.take_folder: Path | None = None  # None = accanto alla scena (takes.default_take_folder)
         self.auto_bake = True  # allo stop della take: chiavi sulla camera
+        self.refine_take = True  # le chiavi dal solver (solver.py); falso = la camera vista dal vivo
+        self.blackbox: BlackBox | None = None  # registrazione grezza, spenta finche' non la si accende dal pannello
         self.last_take_path: Path | None = None
         self.last_bake_keys = 0
         self.advertiser: Advertiser | None = None
@@ -272,6 +276,7 @@ class MayaCameraBridge:
             self.advertiser.stop()
             self.advertiser = None
         self.receiver.stop()
+        self.stop_blackbox()
 
     @property
     def lens_source(self) -> str:
@@ -302,8 +307,43 @@ class MayaCameraBridge:
             self.advertiser.stop()
             self.advertiser = None
         self.receiver.stop()
+        self.stop_blackbox()
         if self.on_state_changed is not None:
             self.on_state_changed()
+
+    def start_blackbox(self) -> Path:
+        """Da qui tutto cio' che il telefono manda finisce in un file accanto alle take."""
+        if self.blackbox is None:
+            box = BlackBox(new_path(self.take_library().folder))
+            self.receiver.on_pose = box.pose
+            self.blackbox = box
+            log.info("raw recording: %s", box.path)
+        return self.blackbox.path
+
+    def stop_blackbox(self) -> Path | None:
+        box, self.blackbox = self.blackbox, None
+        self.receiver.on_pose = None
+        if box is None:
+            return None
+        try:
+            box.close()
+        except OSError as e:
+            self.last_error = f"raw recording not finished: {e}"
+            log.warning(self.last_error)
+        return box.path
+
+    def _flush_blackbox(self) -> None:
+        """Un disco pieno ferma la scatola nera, mai la ripresa."""
+        if self.blackbox is None:
+            return
+        try:
+            self.blackbox.flush()
+        except OSError as e:
+            self.stop_blackbox()
+            self.last_error = f"raw recording stopped: {e}"
+            return
+        if self.blackbox.full:
+            self.stop_blackbox()
 
     def _start_scene_watch(self) -> None:
         # «deleteAll» scatta prima che una scena nuova o aperta svuoti quella di adesso: la take si salva in tempo
@@ -476,7 +516,9 @@ class MayaCameraBridge:
                 for j, raw in enumerate(pending):
                     msg = self._with_lens(raw)
                     cam = self.session.update(msg)
-                    self.recorder.add(msg, cam, frame if j == len(pending) - 1 else None)
+                    s = self.session
+                    shown = frame if j == len(pending) - 1 else None
+                    self.recorder.add(msg, cam, shown, s.raw_camera, s.segment, s.cut)
                     if cam is not None:
                         last_cam = cam
                 # `msg` e' l'ultima posa CON l'obiettivo scelto. MISURATO in Maya 2026 prima della cura: qui si
@@ -489,6 +531,7 @@ class MayaCameraBridge:
             st = self.receiver.stats
             self.link_lost = st.last_recv_mono is not None and st.is_stale(time.perf_counter())
             self._maybe_send_stats()
+            self._flush_blackbox()
             self.viewfinder.tick(self.receiver, time.perf_counter())
         except Exception as e:  # R3: un guasto ferma il ponte una volta, non un errore per tick
             log.exception("tick")
@@ -576,7 +619,10 @@ class MayaCameraBridge:
             return False
         self.calibrate_refusal = ""
         self._calibrate_refused_at = None
-        self.session.calibrate(Transform(msg.pos, msg.quat), self.camera_world())
+        camera = self.camera_world()
+        self.session.calibrate(Transform(msg.pos, msg.quat), camera)
+        if self.blackbox is not None:
+            self.blackbox.calibrated(msg, camera)
         return True
 
     # --- take (F3) ------------------------------------------------------------------------------------------------
@@ -754,9 +800,10 @@ class MayaCameraBridge:
         cmds = _cmds()
         fps = fps or self.scene_fps()
         if start_frame is not None:
-            keys, mode = resample(take, fps, start_frame), "tempo"
+            keys, mode = resample(take, fps, start_frame, solver_for(take) if self.refine_take else None), "tempo"
         else:
-            keys, mode = keys_for_take(take, fps, fallback_start=round(float(cmds.currentTime(q=True))))
+            start = round(float(cmds.currentTime(q=True)))
+            keys, mode = keys_for_take(take, fps, fallback_start=start, refine=self.refine_take)
         if not keys:
             return 0
         cmds.undoInfo(openChunk=True, chunkName="MagiCAM take")

@@ -19,6 +19,10 @@ and what has not, is listed below. If you try it, an issue saying what happened 
   after *Calibrate*. Run in the iPhone simulator with fake poses and light, not on a real iPhone.
 - Freeze and release, recenter, height and dolly locks, motion scale from 0.1x to 10x, without jumps.
 - Records takes against the Maya timeline and writes each one on its own new camera, at the scene frame rate.
+- Refines each take when you stop: the camera is recomputed knowing what came next, so the keys have no filter delay
+  and short Wi-Fi gaps follow a curve. The live camera stays in the take file, and the option can be turned off.
+- Keeps the shot going when ARKit suddenly corrects its position while tracking is normal (at 60 Hz, jumps
+  above about 7 cm or 10 degrees). The thresholds are estimates until they are checked on recordings from a real phone.
 - Holds the camera still when tracking or Wi-Fi drops, then resumes from there.
 - Pairs with a 6-digit code, so another phone on the same network cannot move your camera.
 - Includes a simulated phone, so the receiver can be tried without an iPhone or Maya.
@@ -39,7 +43,7 @@ license, so each part can be read, changed and reused.
 | Simulated phone to Maya camera, same PC, delay | median 8.7 ms, 95th percentile 16.4 ms |
 | Recording on the timeline, one camera per take | measured in Maya 2026 with the simulated phone |
 | Viewfinder, lens choice, QR key and take recovery after a killed Maya | measured in Maya 2026 with the simulated phone (31 December 2026): 1 m of phone travel gives 100 cm of camera, about 22 viewfinder images per second at 960 pixels wide, 0 of 1320 poses lost on the same PC |
-| Simulated 20 s handheld walk (steps, pans, tilt, crouch) recorded in Maya 2026 | camera within 2 cm and 2 degrees of the exact path, also on simulated weak Wi-Fi; the phone's own tracking error is not part of this |
+| Simulated 20 s handheld walk (steps, pans, tilt, crouch) recorded in Maya 2026 | keys within 0.1 cm and 0.1 degrees of the exact path, 0.5 and 0.5 on simulated weak Wi-Fi; the live camera stays within 2 cm and 2 degrees. The simulated poses have no tracking error: with 2 mm and 0.2 degrees of added noise, outside Maya, the keys stay within 1 cm and 1 degree |
 | Installer and English panel, every status and one take | measured in Maya 2026 with the simulated phone |
 
 **Not tested yet:**
@@ -140,6 +144,18 @@ The file is in centimetres, Y up, at the frame rate of the take; without `--foca
 It also carries the take's timecode, which is computed from Maya timeline frame numbers: it is not genlock and not
 synced to any device. The numbers in the file are checked against the take by the tests; the file has **not been
 opened in a USD reader** yet.
+
+## Record what the phone sends
+
+Tick *Record raw phone data* in the panel to write every pose, with its arrival time, to a `.magicam.raw` file next to
+the takes. It holds no images, network addresses or codes. Then:
+
+```bash
+python -m magicam.blackbox raw_20270108_101500.magicam.raw
+```
+
+prints pose rate, losses, longest gap, tracking jitter while the phone is still, and jumps. `magicam.blackbox.replay`
+runs the same recording through the real receiver and session again, which is how the filter will be tuned.
 
 ## Try it without Maya or a phone
 

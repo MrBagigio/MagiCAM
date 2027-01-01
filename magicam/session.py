@@ -11,11 +11,24 @@ attuale del telefono — perche' nel frattempo il mondo ARKit o l'operatore poss
 from __future__ import annotations
 
 import logging
+import math
 from dataclasses import dataclass, field
 from enum import Enum
 
 from magicam.filters import OneEuroQuat, OneEuroVec3
-from magicam.math3d import Quat, Transform, apply_anchor, heading, quat_mul, upright_mount
+from magicam.math3d import (
+    Quat,
+    Transform,
+    apply_anchor,
+    heading,
+    quat_angle,
+    quat_conj,
+    quat_mul,
+    quat_slerp,
+    upright_mount,
+    vec_lerp,
+    vec_sub,
+)
 from magicam.protocol import PoseMessage
 
 log = logging.getLogger("magicam.session")
@@ -24,6 +37,12 @@ DEFAULT_GAP_THRESHOLD_S = 0.5
 SCALE_MIN = 0.01  # gli stessi limiti del campo del pannello
 SCALE_MAX = 100.0
 IDENTITY_QUAT: Quat = (0.0, 0.0, 0.0, 1.0)
+
+# Salto di ARKit col tracking dichiarato buono: il telefono non e' dove il suo moto lo portava. Una mano cambia
+# velocita' con un'accelerazione finita, quindi lo scarto dalla posa prevista sta sotto base + accelerazione * dt^2.
+# 100 m/s2 e 400 rad/s2 sono IPOTESI larghe (scuotere a 4 Hz per 15 cm ne fa 95): da confermare con dati veri.
+JUMP_BASE_M, JUMP_ACCEL_M_S2 = 0.04, 100.0
+JUMP_BASE_RAD, JUMP_ACCEL_RAD_S2 = math.radians(4.0), 400.0
 
 
 def scale_is_valid(scale: float) -> bool:
@@ -56,6 +75,7 @@ class SessionState:
     tracking_ok: bool
     last_camera: Transform | None
     reanchors: int  # quante volte la sessione e' ripartita senza salto (tracking, buchi, unfreeze, scala)
+    jumps: int = 0  # salti di ARKit assorbiti: la camera ha continuato il suo moto
 
 
 @dataclass
@@ -78,6 +98,16 @@ class Session:
     _last_t: float | None = None
     _tracking_ok: bool = True
     _reanchors: int = 0
+    _jumps: int = 0
+    _prev: tuple[float, Transform] | None = None  # le due pose prima di questa, per prevedere dove va il telefono
+    _prev2: tuple[float, Transform] | None = None
+    # Per il solver della take: la camera prima del filtro, il tratto senza interruzioni, e se comincia con un taglio
+    raw_camera: Transform | None = None
+    segment: int = 0
+    _raw_last: tuple[float, Transform] | None = None
+    _raw_last2: tuple[float, Transform] | None = None
+    _cut: bool = False
+    cut: bool = False
 
     # --- comandi dell'operatore ---------------------------------------------------------------------------------
 
@@ -85,6 +115,7 @@ class Session:
         """Da qui in avanti il moto del telefono rispetto a `phone` muove la camera a partire da `camera_now`."""
         self._mount = upright_mount(phone.quat) if self.level_horizon else IDENTITY_QUAT
         self._set_reference(phone, camera_now)
+        self._cut = self._last_camera is not None and math.dist(self._last_camera.pos, camera_now.pos) > 1e-3
         self._last_camera = camera_now
         self._frozen = False
         self._reset_filters()
@@ -96,6 +127,7 @@ class Session:
             return False
         self._set_reference(self._last_phone, self._anchor)
         self._reset_filters()
+        self._cut = True
         return True
 
     def freeze(self) -> None:
@@ -140,18 +172,29 @@ class Session:
             self._last_phone = phone
             self._reanchor_here()
             log.info("re-anchored without a jump (%s)", f"gap of {gap_s:.2f} s" if was_ok else "tracking is back")
+        elif self._anchor is not None and self._jumped(msg.t_sensor, phone):
+            self._absorb_jump(msg.t_sensor, phone)
+        if broken or not msg.tracking_ok:
+            self._prev = self._prev2 = None
+        if msg.tracking_ok and (self._prev is None or msg.t_sensor > self._prev[0]):
+            self._prev2, self._prev = self._prev, (msg.t_sensor, phone)
         self._last_phone = phone
+        self.raw_camera, self.cut = None, False
         if self.hold() is not Hold.NONE:
             return None
         assert self._anchor is not None and self._calib is not None
         turned = phone.with_quat(quat_mul(phone.quat, self._mount))
         cam = apply_anchor(self._anchor, self.scale, self._calib, turned)
         if self.filter_enabled:
+            self.raw_camera = self._apply_locks(cam)
+            if self._raw_last is None or msg.t_sensor > self._raw_last[0]:
+                self._raw_last2, self._raw_last = self._raw_last, (msg.t_sensor, self.raw_camera)
             cam = Transform(
                 self.pos_filter.filter(cam.pos, msg.t_sensor), self.rot_filter.filter(cam.quat, msg.t_sensor)
             )
         cam = self._apply_locks(cam)
         self._last_camera = cam
+        self.cut, self._cut = self._cut, False
         return cam
 
     def hold(self) -> Hold:
@@ -172,6 +215,7 @@ class Session:
             tracking_ok=self._tracking_ok,
             last_camera=self._last_camera,
             reanchors=self._reanchors,
+            jumps=self._jumps,
         )
 
     @property
@@ -191,6 +235,38 @@ class Session:
         return self._last_phone
 
     # --- interni -----------------------------------------------------------------------------------------------
+
+    def _jumped(self, t: float, phone: Transform) -> bool:
+        if self._prev is None or self._prev2 is None or not self._tracking_ok:
+            return False
+        want = _ahead(self._prev2, self._prev, t)
+        dt = t - self._prev[0]
+        if dt <= 0.0:
+            return False
+        return (
+            math.dist(want.pos, phone.pos) > JUMP_BASE_M + JUMP_ACCEL_M_S2 * dt * dt
+            or quat_angle(want.quat, phone.quat) > JUMP_BASE_RAD + JUMP_ACCEL_RAD_S2 * dt * dt
+        )
+
+    def _absorb_jump(self, t: float, phone: Transform) -> None:
+        """Il mondo di ARKit si e' spostato, non la mano: la camera va dove stava andando, e riparte da li'.
+
+        Il filtro non si azzera: in camera non c'e' stato nessun salto. L'inclinazione resta quella del telefono."""
+        self._jumps += 1
+        assert self._prev is not None and self._prev2 is not None
+        before = self._prev
+        want = _ahead(self._prev2, before, t)
+        # stessa velocita' nel mondo nuovo: se era una posa sola sbagliata, anche il ritorno si riconosce
+        undo = quat_mul(before[1].quat, quat_conj(want.quat))
+        moved = vec_sub(want.pos, before[1].pos)
+        self._prev = (before[0], Transform(vec_sub(phone.pos, moved), quat_mul(undo, phone.quat)))
+        log.warning("the phone jumped while its tracking was normal: absorbed (%d so far)", self._jumps)
+        if self._frozen or self._last_camera is None:
+            return  # a camera ferma basta: il rilascio riparte comunque da dov'e'
+        here = self._last_camera
+        if self._raw_last is not None and self._raw_last2 is not None:
+            here = _ahead(self._raw_last2, self._raw_last, t)
+        self._set_reference(phone, here)
 
     def _reanchor_here(self) -> None:
         if self._anchor is None or self._last_camera is None or self._last_phone is None:
@@ -216,5 +292,14 @@ class Session:
         return cam.with_pos((px, py, pz))
 
     def _reset_filters(self) -> None:
+        self.segment += 1
+        self._raw_last = self._raw_last2 = None
         self.pos_filter.reset()
         self.rot_filter.reset()
+
+
+def _ahead(a: tuple[float, Transform], b: tuple[float, Transform], t: float) -> Transform:
+    """Dove si arriva al tempo `t` continuando da `a` a `b` alla stessa velocita'."""
+    k = 1.0 + (t - b[0]) / (b[0] - a[0])
+    step = quat_mul(b[1].quat, quat_conj(a[1].quat))
+    return Transform(vec_lerp(a[1].pos, b[1].pos, k), quat_mul(quat_slerp(IDENTITY_QUAT, step, k - 1.0), b[1].quat))

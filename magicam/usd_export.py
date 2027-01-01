@@ -27,7 +27,7 @@ from pathlib import Path
 
 from magicam import __version__, timecode
 from magicam.math3d import to_maya_matrix
-from magicam.takes import Keyframe, Take, keys_for_take, load_take, resample
+from magicam.takes import Keyframe, Take, keys_for_take, load_take, resample, solver_for
 
 METERS_PER_UNIT = 0.01  # centimetri: vedi il docstring del modulo
 UNITS_PER_METER = 100.0
@@ -136,7 +136,11 @@ def export_take(
         if not isinstance(meta_fps, (int, float)):
             raise ValueError("the take does not say its frame rate: give one")
         fps = float(meta_fps)
-    keys = resample(take, fps, start_frame) if start_frame is not None else keys_for_take(take, fps, 1)[0]
+    keys = (
+        resample(take, fps, start_frame, solver_for(take))
+        if start_frame is not None
+        else keys_for_take(take, fps, 1)[0]
+    )
     if not keys:
         raise ValueError(f"take '{take.name}' has no samples")
     image_w = next((s.image_w for s in take.samples if s.image_w > 0), 0)

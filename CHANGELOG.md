@@ -3,6 +3,29 @@
 Una voce per commit che cambia comportamento, in testa: cosa, perche', cosa e' stato misurato, cosa resta aperto.
 «Misurato» vuol dire eseguito, con il numero in `docs/MISURE.md`; altrimenti la voce dice «scritto, non misurato».
 
+### v3 — Solver della take, scatola nera e salti di ARKit — 2027-01-01
+
+Solver (`magicam/solver.py`): allo stop la camera si ricalcola conoscendo anche il dopo di ogni istante. Il filtro dal
+vivo ritarda di circa 10 ms e smussa i passi; a ripresa finita non serve. Parabola pesata sui campioni prima e dopo,
+finestra stretta in movimento e larga a camera ferma, decisa dal rumore della take stessa; un buco della rete sopra
+0,1 s si riempie con una curva. La take salva anche la posa prima del filtro (formato 3; 1 e 2 si leggono ancora, e
+quelle take restano come prima). Casella «Refine the take on stop», accesa; Freeze resta fermo, Recenter resta un taglio.
+
+- Prima stesura sbagliata, presa dai test: in un buco di 0,4 s durante la panoramica a schiaffo errore 7,1 gradi contro
+  3,1 della retta, e a camera ferma tremava piu' che dal vivo (1,32 mm contro 0,98). Curati tutti e due (0,56 mm).
+
+Scatola nera (`magicam/blackbox.py`): casella «Record raw phone data», spenta. Scrive ogni posa con l'ora d'arrivo,
+senza indirizzi, codici o immagini. `python -m magicam.blackbox` fa il rapporto, `replay` la ripassa dal ricevitore e
+dalla sessione veri e da' la stessa camera (`tests/test_blackbox.py`).
+
+Salti (`session.py`): se ARKit sposta il mondo di colpo col tracking buono, prima si contava soltanto. Ora la camera
+continua il suo moto e riparte da li'. Contrasto nei test: senza la regola lo scatto passa. Una mano scossa a 4 Hz per
+15 cm non scatta. Curato per strada: due pose con lo stesso istante davano una divisione per zero (codice nuovo).
+
+Misurato in Maya 2026 col telefono finto: vedi `docs/MISURE.md`. Non misurato: un iPhone vero. Le soglie dei salti e il
+rumore di prova (2 mm, 0,2 gradi) sono ipotesi. Aperto: un salto piccolo o una correzione lenta di ARKit non si vede;
+dopo un salto il punto di partenza nella stanza e' cambiato, quindi si ricalibra fra due riprese.
+
 ### v3 — Release alpha 2.0.0-alpha.1 — 2027-01-01
 
 Solo documenti: il README manda alla pagina delle release per il sorgente e per la `.ipa` non firmata, e dice di non

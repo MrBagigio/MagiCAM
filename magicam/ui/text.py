@@ -88,6 +88,16 @@ BTN_REC = "● Rec"
 CHK_TIMELINE = "Rec plays the timeline (from the start, real time)"
 TIP_TIMELINE = "Keys land on the frames you watched go by; the take ends with the timeline or with Stop"
 CHK_BAKE = "Bake keys onto a new camera on stop"
+CHK_REFINE = "Refine the take on stop"
+TIP_REFINE = (
+    "Recomputes the camera knowing what came next: no filter delay, Wi-Fi gaps filled with a curve. "
+    "The live camera stays in the take file. Off = keys as seen live"
+)
+CHK_BLACKBOX = "Record raw phone data"
+TIP_BLACKBOX = (
+    "Writes every pose the phone sends to a file next to the takes, to study tracking and Wi-Fi later. "
+    "No images, no network addresses, no codes"
+)
 
 # --- numeri dal telefono ---
 GROUP_STATS = "From the phone"
@@ -224,13 +234,16 @@ def notices(
     old_app: int = 0,
     keyed_phone: int = 0,
     wrong_key: bool = False,
+    absorbed: int = 0,
 ) -> list[str]:
     """Cio' che prima stava solo nel registro, che il regista non legge. Lista vuota = niente da dire."""
     out: list[str] = []
     if unread_dropped:
         out.append(f"Maya was busy: {unread_dropped} poses were dropped and are missing from the take")
-    if jumps:
+    if jumps > absorbed:
         out.append(f"{jumps} sudden jumps in the tracking: check the camera position, calibrate again if needed")
+    if absorbed:
+        out.append(f"{absorbed} tracking jumps absorbed: the shot went on, calibrate again when you can")
     if recovered:
         out.append("Recovered from an interrupted recording: " + ", ".join(str(p) for p in recovered))
     if old_app:

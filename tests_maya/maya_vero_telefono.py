@@ -191,6 +191,8 @@ def s_walk():
     cmds.playbackOptions(minTime=1, maxTime=720, animationStartTime=1, animationEndTime=720)
     S["panel"].pair_chk.setChecked(False)
     S["panel"]._toggle()
+    S["panel"].blackbox_chk.setChecked(True)  # la scatola nera accesa per tutte e due le take
+    R["blackbox_on"] = S["panel"].bridge.blackbox is not None
     phase("walk", port=PORT)
 
 
@@ -221,7 +223,11 @@ def s_walk_good():
 
 
 def s_walk_far():
-    return _walk_wait("far", "end")
+    done = _walk_wait("far", "end")
+    if done is not False:
+        box = S["panel"].bridge.stop_blackbox()
+        R["blackbox"] = str(box) if box else None
+    return done
 
 
 def _stages(width):

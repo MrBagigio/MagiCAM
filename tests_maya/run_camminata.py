@@ -5,7 +5,9 @@
 Un Maya solo, due take della stessa camminata (`fake_phone.operator_walk`): rete buona e Wi-Fi «far». Le chiavi della
 camera della take si confrontano con la traiettoria esatta. Atteso, scritto PRIMA:
 - errore massimo 2 cm e 2 gradi con la rete buona (gli stessi limiti di tests/test_filter_tuning.py), 3 e 3 col Wi-Fi;
-- almeno l'80 % dell'ampiezza dei passi resta nella camera con la rete buona; nessuna ripartenza a meta' take;
+- col solver (dal 2027-01-01) 1 cm e 1 grado in tutte e due, e almeno il 90 % dell'ampiezza dei passi; `live` e' la
+  stessa take senza solver, per contrasto: deve venire peggio. Nessuna ripartenza a meta' take;
+- la scatola nera tiene tutte le pose ricevute, e non conta salti;
 - un fotogramma non avanza mai piu' di 0,5 cm oltre il vero (prima della cura del tempo: 1,1 e 6,5 cm);
 - la take dura quanto la camminata: la timeline e il tempo del telefono non si scostano piu' di 2 fotogrammi.
 """
@@ -23,6 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from misura_camminata import compare
 from run_maya_vero import Runner, close, say, start_maya, wait_phase
 
+from magicam.blackbox import load, report
 from magicam.fake_phone import WIFI, FakePhone, operator_walk
 from magicam.math3d import Transform, apply_anchor, from_maya_matrix
 from magicam.protocol import Command, StatsFlag
@@ -71,6 +74,8 @@ def measure(work: Path, got: dict, name: str) -> dict:
     when = {k.frame: take.t0 + k.t for k in keys}
     track = [(when[round(f)], from_maya_matrix(m)) for f, m in w["keys"] if round(f) in when]
     out = compare([(t - 1000.0, c) for t, c in track], lambda t: truth(t + 1000.0))
+    live = keys_for_take(take, FPS, 1, refine=False)[0]
+    out["live"] = compare([(take.t0 + k.t - 1000.0, k.camera) for k in live], lambda t: truth(t + 1000.0))
     f0, t0 = keys[0].frame, when[keys[0].frame]
     drift = [abs((t - t0) * FPS - (f - f0)) for f, t in when.items()]
     # a video i fotogrammi passano a intervalli uguali: ogni passo della camera contro quello vero in 1/24 s
@@ -101,13 +106,16 @@ def main(argv: list[str]) -> int:
         print("Maya:", close(proc, 40), f"durata {time.perf_counter() - t0:.0f} s", flush=True)
     got = json.loads((work / "esito_cammina.json").read_text("utf-8"))
     res = {n: measure(work, got, n) for n in ("good", "far")}
+    raw = report(load(Path(got["blackbox"])))
+    res["raw"] = raw
     (work / "misura.json").write_text(json.dumps(res, indent=1), "utf-8")
     print(json.dumps(res), got["errors"])
     g, f = res["good"], res["far"]
     checks = {
-        "good within 2 cm and 2 deg": g["max_cm"] <= 2 and g["max_deg"] <= 2,
-        "far within 3 cm and 3 deg": f["max_cm"] <= 3 and f["max_deg"] <= 3,
-        "steps kept": g["step_kept"] >= 0.8,
+        "within 1 cm and 1 deg": max(g["max_cm"], f["max_cm"], g["max_deg"], f["max_deg"]) <= 1,
+        "better than live": g["rms_cm"] < g["live"]["rms_cm"] and f["rms_cm"] < f["live"]["rms_cm"],
+        "steps kept": g["step_kept"] >= 0.9 and f["step_kept"] >= 0.9,
+        "black box has every pose": raw["received"] == got["far"]["received"] and raw["jumps_absorbed"] == 0,
         "no re-anchor": g["reanchors"] == 0 and f["reanchors"] == 0,
         "timeline in time": g["drift_frames"] <= 2 and f["drift_frames"] <= 2,
         "no judder": g["step_error_cm"] <= 0.5 and f["step_error_cm"] <= 0.5,

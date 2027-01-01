@@ -127,6 +127,8 @@ class Receiver:
         self.host = host
         self.on_command = on_command
         self._expected_token = expected_token
+        # scatola nera (blackbox.py): ogni posa del telefono attivo, prima di scartare. Solo accodare: thread di rete
+        self.on_pose: Callable[[PoseMessage, float, int], None] | None = None
         self.stats = Stats()
         self._lock = threading.Lock()
         self._latest: tuple[PoseMessage, float] | None = None
@@ -567,6 +569,8 @@ class Receiver:
             with self._lock:
                 self._paired.pop(active, None)  # la porta di prima, se torna, deve riabbinarsi
             log.info("active phone is now %s (was %s)", addr, active)
+        if self.on_pose is not None:
+            self.on_pose(msg, now, st.takeovers)
         if st.last_seq is not None:
             gap = (msg.seq - st.last_seq) & 0xFFFFFFFF
             backward = gap == 0 or gap > 0x7FFFFFFF

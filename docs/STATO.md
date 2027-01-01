@@ -29,7 +29,13 @@ Com'e' adesso, non com'e' andata: la storia sta nel `CHANGELOG.md` (ultime voci 
 
 Punto 12, 31/12, telefono finto e Maya 2026 vero (`tests_maya/run_maya_vero.py`): pannello, camera, obiettivo,
 ciak, take, mirino, QR letto dallo schermo, chiave nuova e recupero dopo un Maya ucciso. Mancano iPhone e Wi-Fi veri.
-Camminata intera (`tests_maya/run_camminata.py`): entro 2 cm e 2 gradi, scatto fra fotogrammi sotto 0,4 cm.
+Camminata intera (`tests_maya/run_camminata.py`), 01/01/2027: le chiavi della take escono dal solver (`solver.py`), entro
+0,1 cm con la rete buona e 0,5 col Wi-Fi «far»; la camera dal vivo resta entro 2 cm e 2 gradi.
+Scatola nera (`blackbox.py`, «Record raw phone data»): tutte le pose ricevute, da ripassare con `replay`. Nella prova con
+l'iPhone va ACCESA: serve a tarare filtro, solver e soglie dei salti, che oggi sono ipotesi.
+Salti di ARKit col tracking buono: assorbiti dalla sessione (a 60 Hz sopra circa 7 cm o 10 gradi; a 30 Hz 15 e 29). Sotto, o se ARKit corregge
+piano, non si vedono. Dopo un salto il punto di partenza non e' piu' lo stesso nella stanza: ricalibrare fra due riprese.
+Dopo la prova: dividere `maya_bridge.py` (una classe di oltre 700 righe) e `_build` del pannello, senza cambiare niente.
 Aperto: a fine banco Maya spesso non si chiude da solo (nessun thread rimasto e' di MagiCAM); se Maya si blocca mentre
 gira, la take scorre piu' in fretta del vero.
 Mirino: 22-23 immagini al secondo a 960 pixel in Maya 2026, telefono finto sullo stesso PC. Orizzonte dritto comunque

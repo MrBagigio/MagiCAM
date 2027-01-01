@@ -337,6 +337,10 @@ class MagiCamPanel(QtWidgets.QDialog):  # type: ignore[misc]
         self.bake_chk.setChecked(True)
         self.bake_chk.toggled.connect(lambda v: setattr(self.bridge, "auto_bake", bool(v)))
         tl.addWidget(self.bake_chk, 2, 0, 1, 2)
+        self.refine_chk = QtWidgets.QCheckBox(T.CHK_REFINE)
+        self.refine_chk.setChecked(True)
+        self.refine_chk.setToolTip(T.TIP_REFINE)
+        self.refine_chk.toggled.connect(lambda v: setattr(self.bridge, "refine_take", bool(v)))
         # ciak: scena (il numero di take lo conta la libreria) e giudizio sull'ultima take
         slate = QtWidgets.QHBoxLayout()
         self.scene_edit = QtWidgets.QLineEdit()
@@ -350,6 +354,11 @@ class MagiCamPanel(QtWidgets.QDialog):  # type: ignore[misc]
                 btn.setToolTip(T.TIP_DISCARD)
             slate.addWidget(btn)
         tl.addLayout(slate, 4, 0, 1, 2)
+        tl.addWidget(self.refine_chk, 5, 0, 1, 2)
+        self.blackbox_chk = QtWidgets.QCheckBox(T.CHK_BLACKBOX)
+        self.blackbox_chk.setToolTip(T.TIP_BLACKBOX)
+        self.blackbox_chk.toggled.connect(self._set_blackbox)
+        tl.addWidget(self.blackbox_chk, 6, 0, 1, 2)
         self.take_status = QtWidgets.QLabel("")
         self.take_status.setObjectName("hint")
         self.take_status.setWordWrap(True)
@@ -587,6 +596,16 @@ class MagiCamPanel(QtWidgets.QDialog):  # type: ignore[misc]
         name = getattr(path, "name", path)
         return T.take_summary(name, b.auto_bake, b.last_bake_keys, b.last_bake_mode, b.last_take_camera)
 
+    def _set_blackbox(self, on: bool) -> None:
+        if not on:
+            self.bridge.stop_blackbox()
+            return
+        try:
+            self.blackbox_chk.setToolTip(str(self.bridge.start_blackbox()))
+        except OSError as e:
+            self.blackbox_chk.setChecked(False)
+            QtWidgets.QMessageBox.warning(self, T.WINDOW_TITLE, str(e))
+
     def _set_filter(self, on: bool) -> None:
         self.session.filter_enabled = bool(on)
 
@@ -695,12 +714,16 @@ class MagiCamPanel(QtWidgets.QDialog):  # type: ignore[misc]
         notices = T.notices(
             unread_dropped=st.unread_dropped,
             jumps=st.jumps,
+            absorbed=s.jumps,
             recovered=[p.name for p in getattr(self.bridge, "recovered_takes", [])],
             unrecovered=[p.name for p in getattr(self.bridge, "unrecovered_takes", [])],
             wrong_key=self.bridge.wrong_key_trying(),
             old_app=self.bridge.old_app_packets if self.bridge.old_app_trying() else 0,
             keyed_phone=self.bridge.keyed_phone_packets if self.bridge.keyed_phone_trying() else 0,
         )
+        self.blackbox_chk.blockSignals(True)  # lo Stop la chiude da solo: la spunta dice se sta scrivendo davvero
+        self.blackbox_chk.setChecked(self.bridge.blackbox is not None)
+        self.blackbox_chk.blockSignals(False)
         self.notice.setText("\n".join(notices))
         self.notice.setVisible(bool(notices))
 
