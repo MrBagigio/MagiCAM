@@ -14,6 +14,9 @@ quelle take restano come prima). Casella «Refine the take on stop», accesa; Fr
 - Prima stesura sbagliata, presa dai test: in un buco di 0,4 s durante la panoramica a schiaffo errore 7,1 gradi contro
   3,1 della retta, e a camera ferma tremava piu' che dal vivo (1,32 mm contro 0,98). Curati tutti e due (0,56 mm).
 
+Costo, solo allo stop: 53 ms in piu' per 14 s di take, circa 1 s per 9 minuti (misurato fuori da Maya). E' il tick
+piu' lungo delle corse in Maya (111-124 ms, prima 47-54); dal vivo non cambia niente.
+
 Scatola nera (`magicam/blackbox.py`): casella «Record raw phone data», spenta. Scrive ogni posa con l'ora d'arrivo,
 senza indirizzi, codici o immagini. `python -m magicam.blackbox` fa il rapporto, `replay` la ripassa dal ricevitore e
 dalla sessione veri e da' la stessa camera (`tests/test_blackbox.py`).
