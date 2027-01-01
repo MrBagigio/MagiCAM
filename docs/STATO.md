@@ -72,7 +72,8 @@ NON misurato, e va scritto cosi' ovunque:
    telefono e va rifatto con la scelta esplicita.
 4. Il freno ai codici e' per IP: chi falsifica l'indirizzo sorgente lo aggira (scritto nei limiti del README).
 5. Maya 2027 e Python piu' nuovi nella matrice della CI: solo dopo aver letto la versione in una fonte di Autodesk.
-6. Release alpha su GitHub: solo con la CI verde su quello sha; la release di gennaio resta.
+6. Release alpha `v2.0.0-alpha.1` (01/01/2027): sorgente e `.ipa` non firmata della CI (906470f, `ios/` uguale a
+   master). Le release di gennaio restano. Non provata su un iPhone: la prossima si fa dopo quella prova.
 7. Il testo della candidatura a Claude for Open Source non e' stato confrontato col README da questa chat.
 8. Nella cartella principale del repo, ramo `publish/mit-license-readme`, restano modifiche non committate di
    un'altra chat, gia' riportate qui: non toccarle, non ripulirle. Decide l'utente che farne.

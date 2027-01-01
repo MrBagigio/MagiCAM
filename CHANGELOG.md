@@ -3,6 +3,12 @@
 Una voce per commit che cambia comportamento, in testa: cosa, perche', cosa e' stato misurato, cosa resta aperto.
 «Misurato» vuol dire eseguito, con il numero in `docs/MISURE.md`; altrimenti la voce dice «scritto, non misurato».
 
+### v3 — Release alpha 2.0.0-alpha.1 — 2027-01-01
+
+Solo documenti: il README manda alla pagina delle release per il sorgente e per la `.ipa` non firmata, e dice di non
+usare le release di gennaio 2026 (app vecchia). Perche': finora la versione pubblicata piu' recente era quella di
+gennaio. Nessun cambio di codice. Aperto: la versione non e' mai girata su un iPhone vero.
+
 ### v3 — App: la vista da regia in orizzontale, e gli avvisi di ARKit — 2026-12-31
 
 Col telefono in orizzontale l'app diventa la vista da regia: l'immagine di Maya grande quanto lo schermo permette,

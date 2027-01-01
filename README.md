@@ -75,7 +75,7 @@ Full instructions and troubleshooting: [`docs/INSTALL.md`](docs/INSTALL.md).
 
 ### 1. Maya
 
-Download or clone this repository, then drag **`install_magicam.py`** from the folder into the Maya viewport.
+Download the source zip of the newest 2.0 alpha from the [releases page](https://github.com/MrBagigio/MagiCAM/releases), or clone this repository, then drag **`install_magicam.py`** from the folder into the Maya viewport.
 A MagiCAM button appears on a shelf (*Custom* if you have it), and a backup of the shelf file is kept.
 
 If dragging does nothing, run this once in the Script Editor (Python tab), with your own path:
@@ -90,8 +90,9 @@ install("Custom")
 
 ### 2. iPhone
 
-The app is not on the App Store. The *iOS* workflow on GitHub Actions builds an **unsigned** `.ipa`, attached to each run
-as `MagiCAM-unsigned-ipa` (you need to be signed in to GitHub to download it).
+The app is not on the App Store. An **unsigned** `.ipa` is attached to the 2.0 alpha on the [releases page](https://github.com/MrBagigio/MagiCAM/releases).
+Newer builds are attached to each run of the *iOS* workflow as `MagiCAM-unsigned-ipa` (sign in to GitHub to download).
+Do not use the January 2026 releases: they are the old app and do not work with this version.
 
 - **With a Mac:** run `xcodegen generate` in `ios/`, open the project in Xcode, set your team and signing, and run it.
 - **Without a Mac:** sign and install the `.ipa` with a sideloading tool. Sideloadly worked for the author; AltServer 1.8.0
