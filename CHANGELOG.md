@@ -3,6 +3,12 @@
 Una voce per commit che cambia comportamento, in testa: cosa, perche', cosa e' stato misurato, cosa resta aperto.
 «Misurato» vuol dire eseguito, con il numero in `docs/MISURE.md`; altrimenti la voce dice «scritto, non misurato».
 
+### v3 — Release alpha 2.0.0-alpha.2 — 2027-01-02
+
+Pubblica il solver della take, la scatola nera e i salti di ARKit (voce sotto). La versione del pacchetto passa da
+2.0.0a0 a 2.0.0a2, uguale alla release. L'app per iPhone e' la stessa `.ipa` dell'alpha 1: `ios/` non e' cambiata.
+Aperto: la versione non e' mai girata su un iPhone vero.
+
 ### v3 — Solver della take, scatola nera e salti di ARKit — 2027-01-01
 
 Solver (`magicam/solver.py`): allo stop la camera si ricalcola conoscendo anche il dopo di ogni istante. Il filtro dal

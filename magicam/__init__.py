@@ -4,5 +4,5 @@ Solo `magicam.maya_bridge` e `magicam.ui` importano `maya` / `PySide6`; tutto il
 fuori da Maya con `magicam.simulator`.
 """
 
-__version__ = "2.0.0a0"
+__version__ = "2.0.0a2"
 PROTOCOL_VERSION = 2
